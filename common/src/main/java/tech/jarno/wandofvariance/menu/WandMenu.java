@@ -2,7 +2,6 @@ package tech.jarno.wandofvariance.menu;
 
 import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -11,6 +10,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import tech.jarno.wandofvariance.item.WandContents;
+import tech.jarno.wandofvariance.item.WandItem;
 
 /** The parts of the wand's menu that are the same on every Minecraft version. */
 public abstract class WandMenu extends AbstractContainerMenu {
@@ -29,9 +29,12 @@ public abstract class WandMenu extends AbstractContainerMenu {
     private final ItemStack wand;
     private final InteractionHand hand;
 
-    /** Client side: the server sends what is in the slots. */
+    /**
+     * Client side: shows the blocks of the wand the player is holding. The server sends them too, but on Forge they can
+     * arrive before the menu is open, and then the slots would stay empty.
+     */
     protected WandMenu(MenuType<?> menuType, int containerId, Inventory playerInventory) {
-        this(menuType, containerId, playerInventory, new SimpleContainer(CONTAINER_SIZE), ItemStack.EMPTY, InteractionHand.MAIN_HAND);
+        this(menuType, containerId, playerInventory, WandContents.load(findWand(playerInventory.player)), ItemStack.EMPTY, InteractionHand.MAIN_HAND);
     }
 
     /** Server side: the menu for the wand in the player's hand. */
@@ -51,6 +54,12 @@ public abstract class WandMenu extends AbstractContainerMenu {
             addSlot(new GhostSlot(contents, slot, 62 + (slot - FIRST_MIX_SLOT) * 18, 29));
         }
         addPlayerSlots(playerInventory, 8, 60);
+    }
+
+    /** The wand that opens its menu when the player holds two: the game tries the main hand first. */
+    private static ItemStack findWand(Player player) {
+        ItemStack mainHand = player.getMainHandItem();
+        return mainHand.getItem() instanceof WandItem ? mainHand : player.getOffhandItem();
     }
 
     /** Adds the player's 27 inventory slots and the hotbar below them. Called while the menu is being constructed. */
