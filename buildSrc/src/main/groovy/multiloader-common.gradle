@@ -1,22 +1,61 @@
 plugins {
     id 'java-library'
-    id 'maven-publish'
 }
 
+version = "${version_prefix}.${mod_revision}"
+
 base {
-    archivesName = "${mod_id}-${project.name}-${minecraft_version}"
-    version = project.version
+    archivesName = "${mod_id}-${project.name}-${minecraft_label}"
 }
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(java_version)
     withSourcesJar()
-    withJavadocJar()
+}
+
+// Version specific sources. Next to src/main, a project can have src/from_<version>, src/before_<version> and
+// src/from_<version>_before_<version> folders (each with java/ and resources/). The ones that fit the targeted
+// minecraft_version are added to the build.
+def compareMinecraftVersions = { String a, String b ->
+    def pa = a.tokenize('.-').collect { it.isInteger() ? it as int : 0 }
+    def pb = b.tokenize('.-').collect { it.isInteger() ? it as int : 0 }
+    for (int i = 0; i < Math.max(pa.size(), pb.size()); i++) {
+        int x = i < pa.size() ? pa[i] : 0
+        int y = i < pb.size() ? pb[i] : 0
+        if (x != y) {
+            return x <=> y
+        }
+    }
+    return 0
+}
+
+ext.isFrom = { String version -> compareMinecraftVersions(minecraft_version, version) >= 0 }
+
+def overlays = (file('src').listFiles() ?: []).findAll { it.directory }*.name.sort().findAll { name ->
+    def range = name =~ /^(?:from_([\d.]+))?_?(?:before_([\d.]+))?$/
+    range.matches() && (range.group(1) == null || isFrom(range.group(1))) && (range.group(2) == null || !isFrom(range.group(2)))
+}
+sourceSets.main {
+    overlays.each { overlay ->
+        java.srcDir("src/${overlay}/java")
+        resources.srcDir("src/${overlay}/resources")
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = java_version as int
 }
 
 repositories {
-    mavenCentral()
-    // https://docs.gradle.org/current/userguide/declaring_repositories.html#declaring_content_exclusively_found_in_one_repository
+    mavenCentral {
+        // Not on Maven Central; asking anyway makes it answer "429 Too Many Requests" now and then, which stops the build
+        content {
+            excludeGroupAndSubgroups('net.fabricmc')
+            excludeGroupAndSubgroups('net.minecraftforge')
+            excludeGroupAndSubgroups('net.neoforged')
+        }
+    }
     exclusiveContent {
         forRepository {
             maven {
@@ -24,54 +63,29 @@ repositories {
                 url = 'https://repo.spongepowered.org/repository/maven-public'
             }
         }
-        filter { includeGroupAndSubgroups("org.spongepowered") }
-    }
-    maven {
-        url "https://maven.twelveiterations.com/repository/maven-public/"
-        content {
-            includeGroup "net.blay09.mods"
-        }
+        filter { includeGroupAndSubgroups('org.spongepowered') }
     }
     exclusiveContent {
-        forRepositories(
-                maven {
-                    name = 'ParchmentMC'
-                    url = 'https://maven.parchmentmc.org/'
-                },
-                maven {
-                    name = "NeoForge"
-                    url = 'https://maven.neoforged.net/releases'
-                }
-        )
-        filter { includeGroup('org.parchmentmc.data') }
-    }
-}
-
-dependencies {
-    implementation 'org.jetbrains:annotations:24.1.0'
-}
-
-// Declare capabilities on the outgoing configurations.
-// Read more about capabilities here: https://docs.gradle.org/current/userguide/component_capabilities.html#sec:declaring-additional-capabilities-for-a-local-component
-['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements'].each { variant ->
-    configurations."$variant".outgoing {
-        capability("$group:${mod_id.replace('_', '-')}-${project.name}:$version")
-        capability("$group:${mod_id.replace('_', '-')}:$version")
-    }
-    publishing.publications.configureEach {
-        suppressPomMetadataWarningsFor(variant)
+        // Balm (https://github.com/TwelveIterations/Balm) and the Kuma API it depends on
+        forRepository {
+            maven {
+                name = 'TwelveIterations'
+                url = 'https://maven.twelveiterations.com/repository/maven-public/'
+            }
+        }
+        filter { includeGroup('net.blay09.mods') }
     }
 }
 
 sourcesJar {
-    from(rootProject.file("LICENSE")) {
-        rename { "${it}_${mod_name}" }
+    from(rootProject.file('LICENSE')) {
+        rename { "${it}_${mod_id}" }
     }
 }
 
 jar {
-    from(rootProject.file("LICENSE")) {
-        rename { "${it}_${mod_name}" }
+    from(rootProject.file('LICENSE')) {
+        rename { "${it}_${mod_id}" }
     }
 
     manifest {
@@ -82,65 +96,49 @@ jar {
                 'Implementation-Title'  : project.name,
                 'Implementation-Version': project.jar.archiveVersion,
                 'Implementation-Vendor' : mod_author,
-                'Built-On-Minecraft'    : minecraft_version,
-                'MixinConfigs'          : "${mod_id}.mixins.json,${mod_id}.${project.name}.mixins.json",
+                'Built-On-Minecraft'    : minecraft_version
         ])
     }
 }
 
 processResources {
-    def expandProps = [
-            "version": version,
-            "group": project.group, //Else we target the task's group.
-            "minecraft_version": minecraft_version,
-            "minimum_minecraft_version": minecraft_version_range.replaceAll("[\\[\\])]", "").split(",")[0],
-            "forge_version": forge_version,
-            "forge_loader_version_range": forge_loader_version_range,
-            "forge_version_range": forge_version_range,
-            "minecraft_version_range": minecraft_version_range,
-            "fabric_version": fabric_version,
-            "fabric_loader_version": fabric_loader_version,
-            "mod_name": mod_name,
-            "mod_main": mod_name.split(/\s+/).collect { word -> word.capitalize() }.join(""),
-            "mod_author": mod_author,
-            "mod_id": mod_id,
-            "license": license,
-            "description": project.description,
-            "neoforge_version": neoforge_version,
-            "neoforge_version_range": neoforge_version_range,
-            "neoforge_loader_version_range": neoforge_loader_version_range,
-            "credits": credits,
-            "java_version": java_version,
-            "homepage": homepage,
-            "discord": discord,
-            "issues": issues,
-            "sources": sources,
-            "balm_version_range": balm_version_range,
-            "minimum_balm_version": balm_version_range.replaceAll("[\\[\\])]", "").split(",")[0],
+    var expandProps = [
+            'version'                       : version,
+            'minecraft_version_range'       : minecraft_version_range,
+            'fabric_minecraft_version_range': fabric_minecraft_version_range,
+            'pack_min_format'               : pack_min_format,
+            'pack_max_format'               : pack_max_format,
+            'fabric_loader_version_range'   : fabric_loader_version_range,
+            'mod_name'                      : mod_name,
+            'mod_author'                    : mod_author,
+            'mod_id'                        : mod_id,
+            'license'                       : license,
+            'description'                   : project.description,
+            'homepage'                      : homepage,
+            'sources'                       : sources,
+            'issues'                        : issues,
+            'forge_loader_version_range'    : findProperty('forge_loader_version_range') ?: '',
+            'forge_version_range'           : findProperty('forge_version_range') ?: '',
+            'neoforge_loader_version_range' : findProperty('neoforge_loader_version_range') ?: '',
+            'neoforge_version_range'        : findProperty('neoforge_version_range') ?: '',
+            'balm_neoforge_version_range'   : findProperty('balm_neoforge_version_range') ?: '*',
+            'balm_fabric_version_range'     : balm_fabric_version_range,
+            'balm_forge_version_range'      : findProperty('balm_forge_version_range') ?: '',
+            'credits'                       : credits,
+            'java_version'                  : java_version
     ]
 
-    filesMatching(['pack.mcmeta', 'fabric.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml', '*.mixins.json']) {
+    filesMatching(['pack.mcmeta', 'fabric.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) {
         expand expandProps
     }
     inputs.properties(expandProps)
-}
 
-publishing {
-    publications {
-        register('mavenJava', MavenPublication) {
-            version = project.version + (!project.version.endsWith("SNAPSHOT") ? "+" + minecraft_version : "")
-            artifactId "${mod_id.replace('_', '-')}-${project.name}"
-            from components.java
-        }
-    }
-    repositories {
-        def repoUrl = version.toString().endsWith("SNAPSHOT") ? findProperty("maven_snapshots") : findProperty("maven_releases")
-        if (repoUrl != null) {
-            maven {
-                url = uri(repoUrl)
-                name = "maven"
-                credentials(PasswordCredentials)
-            }
+    // Minecraft 26.3 renamed the recipe_unlocked trigger's "recipe" field to "recipes"
+    def renameRecipeUnlockedField = isFrom('26.3')
+    inputs.property('renameRecipeUnlockedField', renameRecipeUnlockedField)
+    if (renameRecipeUnlockedField) {
+        filesMatching('data/*/advancement/**/*.json') {
+            filter { String line -> line.replace('"recipe":', '"recipes":') }
         }
     }
 }

@@ -2,7 +2,6 @@
   "schemaVersion": 1,
   "id": "${mod_id}",
   "version": "${version}",
-
   "name": "${mod_name}",
   "description": "${description}",
   "authors": [
@@ -13,40 +12,22 @@
     "sources": "${sources}",
     "issues": "${issues}"
   },
-
   "license": "${license}",
   "icon": "${mod_id}.png",
-
   "environment": "*",
   "entrypoints": {
     "main": [
-      "${group}.${mod_id}.fabric.Fabric${mod_main}"
+      "tech.jarno.wandofvariance.fabric.FabricWandOfVariance"
     ],
     "client": [
-      "${group}.${mod_id}.fabric.client.Fabric${mod_main}Client"
-    ],
-    "fabric-datagen": [
-      "${group}.${mod_id}.fabric.datagen.ModDataGenerator"
+      "tech.jarno.wandofvariance.fabric.client.FabricWandOfVarianceClient"
     ]
   },
-  "mixins": [
-    "${mod_id}.mixins.json",
-    "${mod_id}.fabric.mixins.json"
-  ],
   "depends": {
+    "fabricloader": "${fabric_loader_version_range}",
+    "fabric-api": "*",
+    "minecraft": "${fabric_minecraft_version_range}",
     "java": ">=${java_version}",
-    "minecraft": ">=${minimum_minecraft_version}",
-    "fabricloader": ">=${fabric_loader_version}",
-    "fabric-api": ">=${fabric_version}",
-    "balm-fabric": ">=${minimum_balm_version}"
-  },
-  "suggests": {
-  },
-  "custom": {
-    "modmenu": {
-      "links": {
-        "modmenu.discord": "${discord}"
-      }
-    }
+    "balm": "${balm_fabric_version_range}"
   }
 }

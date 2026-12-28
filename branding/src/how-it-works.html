@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Wand of Variance: how it works</title>
+<link rel="stylesheet" href="lib/base.css">
+<script src="lib/pixel.js"></script>
+<style>
+  #art { width: 1600px; height: 432px; }
+  .step { position: absolute; width: 384px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .step b {
+    font: 52px/0.8 'Jersey 10', sans-serif; font-weight: normal; color: #fff; white-space: nowrap;
+    text-shadow: 0 4px 0 var(--ink), 4px 0 0 var(--ink), -4px 0 0 var(--ink), 0 -4px 0 var(--ink),
+      4px 4px 0 var(--ink), -4px 4px 0 var(--ink), 0 8px 0 var(--ink);
+  }
+  .step span { font: 700 18px/1.3 'Silkscreen', monospace; color: var(--glow-light); margin-top: 18px; white-space: nowrap; }
+  .num {
+    position: absolute; width: 56px; height: 56px; display: flex; align-items: center; justify-content: center;
+    font: 44px/1 'Jersey 10', sans-serif; color: var(--ink);
+  }
+</style>
+</head>
+<body>
+<div id="art"><div class="layer" id="labels"></div></div>
+<script>
+  const { C, canvas, px, rect, vGradient, glow, draw, outline, bevel, S, block, frame, scaled, ready } = PX;
+  const SCALE = 8, W = 200, H = 54, CARD = 40, GAP = 10, X0 = 5, Y0 = 4, CH = 34;
+
+  // A wall of 3 by 3 blocks with a dark outline.
+  const wall = (kinds) => {
+    const art = canvas(26, 26), c = art.getContext('2d');
+    rect(c, 0, 0, 26, 26, C.ink);
+    kinds.forEach((kind, i) => draw(c, block(kind, i * 7 + 3), 1 + (i % 3) * 8, 1 + Math.floor(i / 3) * 8));
+    return art;
+  };
+  // Item slots with a block in each, like in the wand's menu.
+  const slots = (kinds) => {
+    const art = canvas(34, 23), c = art.getContext('2d');
+    kinds.forEach((kind, i) => {
+      const x = i < 3 ? i * 11 : 5 + (i - 3) * 11 + 1, y = i < 3 ? 0 : 11;
+      rect(c, x, y, 12, 12, C.ink);
+      rect(c, x + 1, y + 1, 10, 10, C.p5);
+      draw(c, block(kind, i * 5 + 2), x + 2, y + 2);
+    });
+    return art;
+  };
+
+  const plain = Array(9).fill('bricks');
+  const STEPS = [
+    { title: 'Open the wand', detail: 'Sneak + right-click', art: (c, x, y) => draw(c, S.wand(), x - 16, y - 16) },
+    { title: 'Pick a block', detail: 'This one gets replaced', art: (c, x, y) => c.drawImage(wall(plain), x - 13, y - 13) },
+    { title: 'Fill the mix', detail: 'Up to 5 blocks', art: (c, x, y) => c.drawImage(slots(['bricks', 'mossy', 'cracked', 'cobble', 'andesite']), x - 17, y - 11) },
+    {
+      title: 'Cast!', detail: 'Right-click any wall', art: (c, x, y) => {
+        c.drawImage(wall(['mossy', 'bricks', 'andesite', 'cobble', 'cracked', 'mossy', 'andesite', 'cobble', 'bricks']), x - 13, y - 13);
+        [[-13, -10, 2], [12, -13, 1], [13, 5, 2], [-14, 9, 1], [1, 0, 3]].forEach(([dx, dy, r]) => { const s = S.twinkle(r); draw(c, s, x + dx - r, y + dy - r); });
+      },
+    },
+  ];
+
+  const art = canvas(W, H);
+  const c = art.getContext('2d');
+  vGradient(c, 0, 0, W, H, [C.p4, C.p3, C.p3, C.p2]);
+  const inside = frame(c, W, H, 4, C.ink, null);
+  for (let x = 2; x < W - 2; x++) if (inside(x, 1)) { px(c, x, 1, C.p6); px(c, x, H - 2, C.p1); }
+
+  STEPS.forEach((step, i) => {
+    const x0 = X0 + i * (CARD + GAP);
+
+    // A card with a lit top edge, glowing a little behind its picture.
+    draw(c, bevel(CARD - 2, CH - 2, () => true, { fill: C.p2, light: C.p5, dark: C.p1, outline: C.ink }), x0, Y0);
+    const cx = x0 + CARD / 2, cy = Y0 + CH / 2;
+    glow(c, cx, cy, 15, [C.p2, C.p3, C.p4], (x, y) => x > x0 + 1 && x < x0 + CARD - 2 && y > Y0 + 1 && y < Y0 + CH - 2);
+    step.art(c, cx, cy);
+
+    // Step number on a glowing tile in the corner.
+    const tile = bevel(6, 6, (x, y) => !((x === 0 || x === 5) && (y === 0 || y === 5)), { fill: C.glow, light: C.glowLight, dark: C.glowDark, outline: C.ink });
+    draw(c, tile, x0 - 2, Y0 - 2);
+
+    if (i < STEPS.length - 1) {
+      const arrow = S.next();
+      draw(c, arrow, x0 + CARD + Math.floor((GAP - arrow.w) / 2), Y0 + Math.floor((CH - arrow.h) / 2));
+    }
+
+    const label = document.createElement('div');
+    label.className = 'step';
+    label.style.left = (x0 + CARD / 2) * SCALE - 192 + 'px';
+    label.style.top = (Y0 + CH + 3) * SCALE - 4 + 'px';
+    label.innerHTML = `<b>${step.title}</b><span>${step.detail}</span>`;
+    const num = document.createElement('div');
+    num.className = 'num';
+    num.style.left = (x0 - 2) * SCALE + 4 + 'px';
+    num.style.top = (Y0 - 2) * SCALE + 4 + 'px';
+    num.textContent = i + 1;
+    document.getElementById('labels').append(label, num);
+  });
+
+  frame(c, W, H, 4, C.ink, null);
+  document.getElementById('art').prepend(scaled(art, SCALE));
+  ready();
+</script>
+</body>
+</html>

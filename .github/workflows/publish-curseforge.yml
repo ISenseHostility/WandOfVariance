@@ -1,0 +1,133 @@
+name: publish-curseforge
+# Builds the mod and uploads the jars to CurseForge.
+#
+# Needs a CurseForge API token (https://www.curseforge.com/account/api-tokens) in the repository secret CURSEFORGE_TOKEN,
+# under Settings > Secrets and variables > Actions.
+#
+# CurseForge accepts the same version twice, so raise mod_revision in gradle.properties and update CHANGELOG.md (it's
+# shown with every file) before each release. If only some uploads failed, use "Re-run failed jobs" instead of a new run.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Minecraft version'
+        required: true
+        type: choice
+        default: all
+        options: [all, '1.20.1', '1.21.1', '26.1', '26.2', '26.3', '26.4']
+      fabric:
+        description: 'Fabric'
+        type: boolean
+        default: true
+      forge:
+        description: 'Forge (on 1.20.1 this is also the NeoForge file)'
+        type: boolean
+        default: true
+      neoforge:
+        description: 'NeoForge'
+        type: boolean
+        default: true
+      release_type:
+        description: 'Release type'
+        required: true
+        type: choice
+        default: release
+        options: [release, beta, alpha]
+      dry_run:
+        description: 'Dry run: build and check everything, but upload nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-curseforge
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check the API token
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          if [ -z "$CURSEFORGE_TOKEN" ]; then
+            echo "::error::Add a CurseForge API token as the repository secret CURSEFORGE_TOKEN (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          # The token goes through stdin, so it doesn't show up in the list of running processes
+          status=$(printf 'X-Api-Token: %s' "$CURSEFORGE_TOKEN" | curl -sS -o /dev/null -w '%{http_code}' --retry 3 -H @- https://minecraft.curseforge.com/api/game/versions)
+          if [ "$status" != 200 ]; then
+            echo "::error::CurseForge didn't accept CURSEFORGE_TOKEN (HTTP $status). Create a new one at https://www.curseforge.com/account/api-tokens."
+            exit 1
+          fi
+      - name: List the jars to build
+        id: matrix
+        env:
+          TARGET: ${{ inputs.target }}
+          FABRIC: ${{ inputs.fabric }}
+          FORGE: ${{ inputs.forge }}
+          NEOFORGE: ${{ inputs.neoforge }}
+        run: |
+          # A target has a loader when its versions file names a version for it, like settings.gradle does
+          jars=()
+          for file in versions/*.properties; do
+            target=$(basename "$file" .properties)
+            [ "$TARGET" = all ] || [ "$TARGET" = "$target" ] || continue
+            for loader in fabric forge neoforge; do
+              wanted=${loader^^}
+              [ "${!wanted}" = true ] || continue
+              grep -q "^${loader}_version=." "$file" || continue
+              jars+=("{\"target\":\"$target\",\"loader\":\"$loader\"}")
+            done
+          done
+          if [ ${#jars[@]} -eq 0 ]; then
+            echo "::error::None of the loaders you picked exist for Minecraft $TARGET."
+            exit 1
+          fi
+          matrix="{\"include\":[$(IFS=,; echo "${jars[*]}")]}"
+          echo "$matrix"
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  publish:
+    name: ${{ matrix.target }} ${{ matrix.loader }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      # Also checks the Gradle wrapper jar
+      - uses: gradle/actions/setup-gradle@v5
+      # Built before the token is around, and only uploaded once it works
+      - name: Build
+        run: ./gradlew ":$LOADER:build" "-Pmc=$TARGET"
+        env:
+          TARGET: ${{ matrix.target }}
+          LOADER: ${{ matrix.loader }}
+      - name: Upload to CurseForge
+        run: ./gradlew ":$LOADER:curseforge" "-Pmc=$TARGET" "-Prelease_type=$RELEASE_TYPE" $DRY_RUN
+        env:
+          TARGET: ${{ matrix.target }}
+          LOADER: ${{ matrix.loader }}
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          DRY_RUN: ${{ inputs.dry_run && '-Pdry_run' || '' }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: wandofvariance-${{ matrix.target }}-${{ matrix.loader }}
+          path: |
+            ${{ matrix.loader }}/build/libs/wandofvariance-*.jar
+            !**/*-sources.jar

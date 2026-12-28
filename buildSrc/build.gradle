@@ -1,3 +1,15 @@
 plugins {
     id 'groovy-gradle-plugin'
 }
+
+repositories {
+    gradlePluginPortal()
+    mavenCentral()
+}
+
+dependencies {
+    // For multiloader-loader, which uploads every loader's jar the same way
+    implementation 'net.darkhax.curseforgegradle:CurseForgeGradle:1.1.26'
+    // CurseForgeGradle brings Gson 2.8.9, which would replace the newer one Fabric Loom needs. Keep this at Loom's version.
+    implementation 'com.google.code.gson:gson:2.14.0'
+}
