@@ -1,0 +1,33 @@
+// Forge for Minecraft 1.20.1
+apply plugin: 'net.neoforged.moddev.legacyforge'
+
+legacyForge {
+    if (project.hasProperty('legacy_neoforge')) {
+        // -Plegacy_neoforge: try the Forge jar on NeoForge for 1.20.1, which still runs Forge mods
+        enable { neoForgeVersion = legacy_neoforge_version }
+    } else {
+        version = "${minecraft_version}-${forge_version}"
+    }
+
+    runs {
+        client {
+            client()
+            gameDirectory = file('runs/client')
+        }
+        server {
+            server()
+            gameDirectory = file('runs/server')
+            programArgument('--nogui')
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+dependencies {
+    modImplementation "net.blay09.mods:balm-forge:${balm_version}"
+}

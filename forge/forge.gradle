@@ -1,0 +1,60 @@
+// Forge for Minecraft 1.21.1 and newer, which runs on Mojang's names
+apply plugin: 'net.minecraftforge.gradle'
+
+// Only Forge 26.3 and newer has a mixin, which works around a bug in Balm (src/from_26.3)
+def mixinConfig = isFrom('26.3') ? "${mod_id}.forge.mixins.json" : null
+if (mixinConfig) {
+    // Forge reads mixin configs from the jar manifest
+    jar {
+        manifest.attributes(['MixinConfigs': mixinConfig])
+    }
+}
+
+// Only set in versions/*.properties when Forge needs something else than the other loaders
+def forge_minecraft_version = findProperty('forge_minecraft_version') ?: minecraft_version
+def balm_forge_version = findProperty('balm_forge_version') ?: balm_version
+
+minecraft {
+    mappings channel: 'official', version: forge_minecraft_version
+
+    runs {
+        configureEach {
+            if (mixinConfig) {
+                // Dev runs don't read the mixin configs from the jar manifest
+                args "--mixin.config=${mixinConfig}"
+            }
+        }
+        register('client') {
+            workingDir.convention layout.projectDirectory.dir('runs/client')
+        }
+        register('server') {
+            workingDir.convention layout.projectDirectory.dir('runs/server')
+            args '--nogui'
+        }
+    }
+}
+
+repositories {
+    maven minecraft.mavenizer
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${forge_minecraft_version}-${forge_version}")
+    // Balm's POM also lists Forge, which comes from the minecraft dependency above, and JEI
+    compileOnly("net.blay09.mods:balm-forge:${balm_forge_version}") {
+        transitive = false
+    }
+    // Dev runs use Balm's full jar: the "slim" one Gradle picks for the dependency above still asks Forge for the
+    // Kuma API it normally embeds, and Forge stops loading ("no jar was provided which matched the range")
+    // Balm 21.0.64+ for Forge only has its nested library in the "all" jar, and the game doesn't start without it
+    runtimeOnly "net.blay09.mods:balm-forge:${balm_forge_version}${findProperty('balm_forge_classifier') ? ":${balm_forge_classifier}" : ''}@jar"
+}
+
+// ForgeGradle needs classes and resources in the same folder for dev runs
+sourceSets.each {
+    def dir = layout.buildDirectory.dir("sourcesSets/$it.name")
+    it.output.resourcesDir = dir
+    it.java.destinationDirectory = dir
+}

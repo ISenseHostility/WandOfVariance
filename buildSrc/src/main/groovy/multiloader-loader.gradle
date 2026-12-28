@@ -1,7 +1,12 @@
+import net.darkhax.curseforgegradle.TaskPublishCurseForge
+
 plugins {
     id 'multiloader-common'
+    id 'com.modrinth.minotaur'
 }
 
+// Loader projects compile the common sources and resources directly into their own jar,
+// so every loader jar is a complete, standalone mod.
 configurations {
     commonJava {
         canBeResolved = true
@@ -9,20 +14,12 @@ configurations {
     commonResources {
         canBeResolved = true
     }
-    commonGeneratedResources {
-        canBeResolved = true
-    }
 }
 
 dependencies {
-    compileOnly(project(':common')) {
-        capabilities {
-            requireCapability "$group:${mod_id.replace('_', '-')}"
-        }
-    }
+    compileOnly project(':common')
     commonJava project(path: ':common', configuration: 'commonJava')
     commonResources project(path: ':common', configuration: 'commonResources')
-    commonGeneratedResources project(path: ':common', configuration: 'commonGeneratedResources')
 }
 
 tasks.named('compileJava', JavaCompile) {
@@ -32,21 +29,79 @@ tasks.named('compileJava', JavaCompile) {
 
 processResources {
     dependsOn(configurations.commonResources)
-    dependsOn(configurations.commonGeneratedResources)
     from(configurations.commonResources)
-    from(configurations.commonGeneratedResources)
 }
 
-tasks.named('javadoc', Javadoc).configure {
-    dependsOn(configurations.commonJava)
-    source(configurations.commonJava)
-}
-
-tasks.named("sourcesJar", Jar) {
+tasks.named('sourcesJar', Jar) {
     dependsOn(configurations.commonJava)
     from(configurations.commonJava)
     dependsOn(configurations.commonResources)
     from(configurations.commonResources)
-    dependsOn(configurations.commonGeneratedResources)
-    from(configurations.commonGeneratedResources)
+}
+
+// ---------------------------------------------------------------------------------------------------- Publishing
+
+def loaderNames = [fabric: 'Fabric', forge: 'Forge', neoforge: 'NeoForge']
+
+// A target can say otherwise for one loader, e.g. forge_publish_loaders=Forge,NeoForge
+def publishLoaders = (findProperty("${project.name}_publish_loaders") ?: loaderNames[project.name]).split(',').toList()
+def publishMinecraftVersions = (findProperty("${project.name}_publish_minecraft_versions") ?: publish_minecraft_versions).split(',').toList()
+def publishDependencies = project.name == 'fabric' ? ['balm', 'fabric-api'] : ['balm']
+def publishName = "${mod_name} v${version} ${publishLoaders.join('/')}"
+def publishType = findProperty('release_type') ?: 'release'
+
+// The jar players use. Fabric and Forge write it with another task on older versions (remapJar, reobfJar), but it always
+// has this name.
+def publishFile = layout.buildDirectory.file("libs/${base.archivesName.get()}-${version}.jar")
+
+// ./gradlew :fabric:curseforge -Pmc=26.4 uploads one jar. Needs an API token from https://www.curseforge.com/account/api-tokens
+// in the CURSEFORGE_TOKEN environment variable. Add -Pdry_run to log the upload without sending it.
+tasks.register('curseforge', TaskPublishCurseForge) {
+    group = 'publishing'
+    description = "Uploads the ${loaderNames[project.name]} jar for Minecraft ${minecraft_label} to CurseForge."
+    dependsOn('build')
+
+    apiToken = providers.environmentVariable('CURSEFORGE_TOKEN').getOrElse('')
+    debugMode = project.hasProperty('dry_run')
+    // Only list the versions below. The plugin would add the one the jar is compiled against, also when it can't run there.
+    disableVersionDetection()
+
+    def file = upload(curseforge_project_id, publishFile)
+    file.displayName = publishName
+    file.changelogType = 'markdown'
+    file.changelog = rootProject.file('CHANGELOG.md').getText('UTF-8')
+    file.releaseType = publishType
+    publishLoaders.each { file.addModLoader(it) }
+    publishMinecraftVersions.each { file.addGameVersion(it) }
+    file.addGameVersion("Java ${java_version}")
+    file.addEnvironment('Client')
+    file.addEnvironment('Server')
+    publishDependencies.each { file.addRequirement(it) }
+
+    doFirst {
+        if (!debugMode && !System.getenv('CURSEFORGE_TOKEN')) {
+            throw new GradleException('Set the CURSEFORGE_TOKEN environment variable to a CurseForge API token to upload files.')
+        }
+    }
+}
+
+// ./gradlew :fabric:modrinth -Pmc=26.4 does the same for Modrinth, with a token in MODRINTH_TOKEN.
+modrinth {
+    token = providers.environmentVariable('MODRINTH_TOKEN').orElse('')
+    projectId = modrinth_project_id
+    versionName = publishName
+    versionType = publishType
+    versionNumber = "${version}+${project.name}"
+    file = publishFile
+    changelog = rootProject.file('CHANGELOG.md').getText('UTF-8')
+    gameVersions = publishMinecraftVersions
+    loaders = publishLoaders.collect { it.toLowerCase(Locale.ROOT) }
+    detectLoaders = false
+    debugMode = project.hasProperty('dry_run')
+    dependencies {
+        publishDependencies.each { required.project it }
+    }
+}
+tasks.named('modrinth') {
+    dependsOn('build')
 }
