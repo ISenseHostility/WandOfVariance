@@ -121,7 +121,7 @@ processResources {
             'forge_version_range'           : findProperty('forge_version_range') ?: '',
             'neoforge_loader_version_range' : findProperty('neoforge_loader_version_range') ?: '',
             'neoforge_version_range'        : findProperty('neoforge_version_range') ?: '',
-            'balm_version_range'            : balm_version_range,
+            'balm_neoforge_version_range'   : findProperty('balm_neoforge_version_range') ?: '*',
             'balm_fabric_version_range'     : balm_fabric_version_range,
             'balm_forge_version_range'      : findProperty('balm_forge_version_range') ?: '',
             'credits'                       : credits,
