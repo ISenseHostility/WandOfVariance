@@ -1,0 +1,400 @@
+package tech.jarno.wandofvariance.item;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import tech.jarno.wandofvariance.WandOfVariance;
+import tech.jarno.wandofvariance.menu.ModMenus;
+import tech.jarno.wandofvariance.menu.WandOfVarianceMenu;
+
+import java.lang.reflect.Method;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Uses the wand on a real server and checks what happens. servertest.py adds this class to a copy of the mod, so it is
+ * never part of the released jars. It has to compile on every Minecraft version the mod supports.
+ */
+public final class SelfTest {
+
+    /** How many checks there are, so that one that silently stops running counts as a failure. Raise it with every new check. */
+    private static final int CHECKS = 34;
+
+    private static final BlockPos TOP = new BlockPos(0, 186, 0);
+    /** Blocks in range of a cast at TOP with the default radius of 5: 11 x 11 wide, and the 6 layers that aren't air. */
+    private static final int IN_RANGE = 11 * 11 * 6;
+
+    // What clicked() calls the kinds of clicks
+    private static final int PICKUP = 0, QUICK_MOVE = 1, PICKUP_ALL = 6;
+
+    private static int passed, failed;
+
+    private static void check(String what, boolean ok, Object found) {
+        if (ok) passed++; else failed++;
+        System.out.println("[SELFTEST] " + (ok ? "ok   " : "FAIL ") + what + "  (" + found + ")");
+    }
+
+    public static void run(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                level.setChunkForced(x, z, true);
+            }
+        }
+        // Dropped items are only found once the chunks are ticking
+        background(() -> {
+            Thread.sleep(2500);
+            server.execute(() -> testAndStop(server));
+        });
+    }
+
+    private static void testAndStop(MinecraftServer server) {
+        try {
+            testAll(server.overworld());
+            if (passed + failed != CHECKS) {
+                check("number of checks", false, passed + failed + " ran, expected " + CHECKS);
+            }
+        } catch (Throwable t) {
+            check("no exceptions", false, t);
+            t.printStackTrace(System.out);
+        }
+        System.out.println("[SELFTEST] DONE passed=" + passed + " failed=" + failed);
+        if (System.getenv("SELFTEST_CLIENT") == null) {
+            server.halt(false);
+        } else {
+            background(() -> testClient(server));
+        }
+    }
+
+    private static void testAll(ServerLevel level) throws Exception {
+        ServerPlayer player = fakePlayer(level);
+        player.setPos(0.5, TOP.getY() + 4, 0.5);
+
+        testItem(level, player);
+        testCasting(level, player);
+        for (InteractionHand hand : InteractionHand.values()) {
+            testMenu(player, hand);
+        }
+    }
+
+    private static void testItem(ServerLevel level, ServerPlayer player) {
+        check("default config", WandOfVariance.config().wandRange == 100 && WandOfVariance.config().wandRadius == 5,
+                WandOfVariance.config().wandRange + ", " + WandOfVariance.config().wandRadius);
+        String id = String.valueOf(BuiltInRegistries.ITEM.getKey(newWand().getItem()));
+        check("item id", id.equals("wandofvariance:wand_of_variance"), id);
+
+        CreativeModeTab tools = null;
+        for (CreativeModeTab tab : BuiltInRegistries.CREATIVE_MODE_TAB) {
+            if (BuiltInRegistries.CREATIVE_MODE_TAB.getKey(tab).getPath().equals("tools_and_utilities")) tools = tab;
+        }
+        tools.buildContents(new CreativeModeTab.ItemDisplayParameters(level.enabledFeatures(), true, level.registryAccess()));
+        long shown = tools.getDisplayItems().stream().filter(stack -> stack.getItem() == newWand().getItem()).count();
+        check("in the creative tab once", shown == 1, shown);
+
+        CraftingMenu table = new CraftingMenu(1, player.getInventory(), ContainerLevelAccess.create(level, TOP));
+        table.getSlot(2).set(new ItemStack(Items.NETHER_STAR));
+        table.getSlot(5).set(new ItemStack(Items.NETHERITE_SCRAP));
+        table.getSlot(8).set(new ItemStack(Items.STICK));
+        ItemStack crafted = table.getSlot(0).getItem();
+        check("recipe", crafted.getItem() == newWand().getItem() && crafted.getCount() == 1, crafted);
+    }
+
+    private static void testCasting(ServerLevel level, ServerPlayer player) {
+        InteractionHand main = InteractionHand.MAIN_HAND, off = InteractionHand.OFF_HAND;
+        lookDown(player, true);
+
+        // Creative
+        player.setGameMode(GameType.CREATIVE);
+        buildStone(level);
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE, Items.ANDESITE, Items.MOSSY_COBBLESTONE));
+        InteractionResult result = cast(level, player, main);
+        Map<Block, Integer> inRange = blocks(level, true), outside = blocks(level, false);
+        check("creative cast works", player.isCreative() && result == InteractionResult.SUCCESS, result);
+        check("creative cast replaces everything in range", !inRange.containsKey(Blocks.STONE) && inRange.size() == 3
+                && inRange.values().stream().mapToInt(i -> i).sum() == IN_RANGE, inRange);
+        check("creative cast leaves the rest alone", outside.size() == 1 && outside.containsKey(Blocks.STONE), outside);
+        result = cast(level, player, main);
+        check("nothing left to replace", result == InteractionResult.FAIL, result);
+
+        // Survival. The replaced block can be in the mix, and is free then
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        buildStone(level);
+        player.setItemInHand(main, wand(Items.STONE, Items.STONE));
+        result = cast(level, player, main);
+        check("replaced block in the mix is free", result == InteractionResult.SUCCESS
+                && blocks(level, true).get(Blocks.STONE) == IN_RANGE, result);
+
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE, Items.ANDESITE));
+        player.getInventory().setItem(10, new ItemStack(Items.COBBLESTONE, 40));
+        player.getInventory().setItem(11, new ItemStack(Items.ANDESITE, 40));
+        result = cast(level, player, main);
+        int cobblestone = owned(player, Items.COBBLESTONE), andesite = owned(player, Items.ANDESITE);
+        int replaced = IN_RANGE - blocks(level, true).get(Blocks.STONE);
+        check("survival cast stops when a block runs out", result == InteractionResult.FAIL && (cobblestone == 0 || andesite == 0),
+                result + ", " + cobblestone + " and " + andesite + " left");
+        check("survival cast trades one for one", replaced > 0 && replaced == 80 - cobblestone - andesite
+                && replaced == owned(player, Items.STONE), replaced + " replaced, " + owned(player, Items.STONE) + " stone back");
+
+        // A full inventory, with the wand in the off hand
+        buildStone(level);
+        for (int i = 0; i < 36; i++) {
+            player.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+        }
+        player.getInventory().setItem(20, new ItemStack(Items.COBBLESTONE, 64));
+        player.setItemInHand(off, wand(Items.STONE, Items.COBBLESTONE));
+        // The client test runs in a world that still has the drops of the server test
+        level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(20)).forEach(ItemEntity::discard);
+        cast(level, player, off);
+        int dropped = level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(6)).stream()
+                .filter(entity -> entity.getItem().getItem() == Items.STONE).mapToInt(entity -> entity.getItem().getCount()).sum();
+        check("full inventory drops the old blocks", dropped > 0 && dropped + owned(player, Items.STONE) == 64,
+                dropped + " dropped, " + owned(player, Items.STONE) + " kept");
+        player.setItemInHand(off, ItemStack.EMPTY);
+
+        // Casts that can't work
+        lookDown(player, false);
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE));
+        result = cast(level, player, main);
+        check("aiming at the sky does nothing", result == InteractionResult.PASS, result);
+        lookDown(player, true);
+        player.setItemInHand(main, newWand());
+        result = cast(level, player, main);
+        check("new wand does nothing", result == InteractionResult.FAIL, result);
+        player.setItemInHand(main, wand(Items.STONE));
+        result = cast(level, player, main);
+        check("empty mix does nothing", result == InteractionResult.FAIL, result);
+        player.setItemInHand(main, wand(Items.STONE, Items.STICK));
+        result = cast(level, player, main);
+        check("item that isn't a block does nothing", result == InteractionResult.FAIL, result);
+        player.setItemInHand(main, ItemStack.EMPTY);
+    }
+
+    /** Slot 0 is the block to replace, 1 to 5 are the mix, and the player's own inventory starts at 6. */
+    private static void testMenu(ServerPlayer player, InteractionHand hand) throws Exception {
+        String in = hand == InteractionHand.MAIN_HAND ? " (main hand)" : " (off hand)";
+        player.getInventory().clearContent();
+        player.setItemInHand(hand, newWand());
+        WandOfVarianceMenu menu = new WandOfVarianceMenu(null, 1, player.getInventory(), hand);
+        check("menu opens" + in, menu.slots.size() == 42 && menu.stillValid(player), menu.slots.size() + " slots");
+
+        menu.setCarried(new ItemStack(Items.STONE, 5));
+        click(menu, 0, PICKUP, player);
+        check("click copies the held block" + in, holds(menu, 0, Items.STONE) && menu.getSlot(0).getItem().getCount() == 1
+                && menu.getCarried().getCount() == 5, menu.getSlot(0).getItem() + ", holding " + menu.getCarried());
+        menu.setCarried(new ItemStack(Items.STICK));
+        click(menu, 0, PICKUP, player);
+        check("click ignores a stick" + in, holds(menu, 0, Items.STONE), menu.getSlot(0).getItem());
+
+        menu.setCarried(ItemStack.EMPTY);
+        player.getInventory().setItem(9, new ItemStack(Items.COBBLESTONE, 3));
+        player.getInventory().setItem(10, new ItemStack(Items.STICK, 3));
+        click(menu, 6, QUICK_MOVE, player);
+        click(menu, 6, QUICK_MOVE, player);
+        click(menu, 7, QUICK_MOVE, player);
+        check("shift-click adds blocks to the mix" + in, holds(menu, 1, Items.COBBLESTONE) && holds(menu, 2, Items.COBBLESTONE)
+                && !menu.getSlot(3).hasItem() && player.getInventory().getItem(9).getCount() == 3,
+                menu.getSlot(1).getItem() + ", " + menu.getSlot(2).getItem() + ", " + menu.getSlot(3).getItem());
+
+        menu.setCarried(new ItemStack(Items.COBBLESTONE));
+        click(menu, 20, PICKUP_ALL, player);
+        check("double-click gives no free blocks" + in, menu.getCarried().getCount() == 4 && menu.getSlot(1).hasItem(), menu.getCarried());
+
+        menu.setCarried(ItemStack.EMPTY);
+        click(menu, 1, PICKUP, player);
+        check("empty hand clears a slot" + in, !menu.getSlot(1).hasItem() && menu.getSlot(2).hasItem(), menu.getSlot(1).getItem());
+
+        WandOfVarianceMenu reopened = new WandOfVarianceMenu(null, 2, player.getInventory(), hand);
+        check("wand remembers its mix" + in, holds(reopened, 0, Items.STONE) && !reopened.getSlot(1).hasItem()
+                && holds(reopened, 2, Items.COBBLESTONE), reopened.getSlot(0).getItem() + ", " + reopened.getSlot(2).getItem());
+        click(reopened, 0, PICKUP, player);
+        click(reopened, 2, PICKUP, player);
+        check("cleared wand is like a new one" + in, ItemStack.matches(player.getItemInHand(hand), newWand()), player.getItemInHand(hand));
+
+        player.setItemInHand(hand, ItemStack.EMPTY);
+        check("menu closes when the wand is gone" + in, !menu.stillValid(player), "");
+    }
+
+    /** With a real client (servertest.py --client): casts at a wall and opens the menu, with pauses for the screenshots. */
+    private static void testClient(MinecraftServer server) throws Exception {
+        while (server.getPlayerList().getPlayers().isEmpty()) {
+            Thread.sleep(500);
+        }
+        Thread.sleep(6000);
+        ServerPlayer player = server.getPlayerList().getPlayers().get(0);
+        server.execute(() -> {
+            ServerLevel level = server.overworld();
+            for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(-14, 196, -4), new BlockPos(14, 214, 14))) {
+                Block block = pos.getY() <= 199 ? Blocks.SMOOTH_STONE : pos.getZ() == 10 && pos.getY() < 212 ? Blocks.STONE_BRICKS : Blocks.AIR;
+                level.setBlock(pos, block.defaultBlockState(), 2);
+            }
+            player.setGameMode(GameType.CREATIVE);
+            player.getInventory().clearContent();
+            player.setItemInHand(InteractionHand.MAIN_HAND, wand(Items.STONE_BRICKS, Items.MOSSY_STONE_BRICKS,
+                    Items.CRACKED_STONE_BRICKS, Items.COBBLESTONE, Items.ANDESITE, Items.STONE_BRICKS));
+            player.getInventory().setItem(9, new ItemStack(Items.MOSSY_COBBLESTONE, 12));
+            player.connection.teleport(0.5, 200, -1.5, 0, -14);
+        });
+        Thread.sleep(5000);
+        screenshot("wall-before");
+        server.execute(() -> ModMenus.open(player, InteractionHand.MAIN_HAND));
+        Thread.sleep(3000);
+        String shown = ClientSide.openMenu();
+        screenshot("menu");
+        check("client shows the wand's blocks in the menu", shown.equals("WandOfVarianceMenu stone_bricks mossy_stone_bricks"
+                + " cracked_stone_bricks cobblestone andesite stone_bricks"), shown);
+        server.execute(player::closeContainer);
+        Thread.sleep(1000);
+        server.execute(() -> System.out.println("[SELFTEST] client cast: " + cast(server.overworld(), player, InteractionHand.MAIN_HAND)));
+        Thread.sleep(3000);
+        screenshot("wall-after");
+        System.out.println("[SELFTEST] CLIENT DONE");
+    }
+
+    /** servertest.py takes the screenshot when it reads this line. */
+    private static void screenshot(String name) throws InterruptedException {
+        System.out.println("[SELFTEST] SCREENSHOT " + name);
+        Thread.sleep(4000);
+    }
+
+    // ------------------------------------------------------------------------------------------------------ Helpers
+
+    private static ServerPlayer fakePlayer(ServerLevel level) throws Exception {
+        String[][] options = {
+                {"net.fabricmc.fabric.api.entity.FakePlayer", "get"},
+                {"net.minecraftforge.common.util.FakePlayerFactory", "getMinecraft"},
+                {"net.neoforged.neoforge.common.util.FakePlayerFactory", "getMinecraft"},
+                {"tech.jarno.wandofvariance.item.StandInPlayer", "create"}
+        };
+        for (String[] option : options) {
+            Class<?> type;
+            try {
+                type = Class.forName(option[0]);
+            } catch (ClassNotFoundException e) {
+                continue;
+            }
+            return (ServerPlayer) type.getMethod(option[1], ServerLevel.class).invoke(null, level);
+        }
+        throw new IllegalStateException("No fake player on this loader");
+    }
+
+    private static void lookDown(Player player, boolean down) {
+        player.setXRot(down ? 90 : -90);
+        player.setYRot(0);
+    }
+
+    /** A block of stone with TOP in the middle of its top layer, wider than a cast. */
+    private static void buildStone(ServerLevel level) {
+        for (BlockPos pos : BlockPos.betweenClosed(TOP.offset(-8, -8, -8), TOP.offset(8, 8, 8))) {
+            level.setBlock(pos, (pos.getY() <= TOP.getY() ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 2);
+        }
+    }
+
+    /** Counts what the block of stone is made of now, either in range of the cast or around it. */
+    private static Map<Block, Integer> blocks(ServerLevel level, boolean inRange) {
+        Map<Block, Integer> counts = new HashMap<>();
+        for (BlockPos pos : BlockPos.betweenClosed(TOP.offset(-8, -8, -8), TOP.offset(8, 0, 8))) {
+            boolean near = Math.abs(pos.getX()) <= 5 && Math.abs(pos.getZ()) <= 5 && TOP.getY() - pos.getY() <= 5;
+            if (near == inRange) {
+                counts.merge(level.getBlockState(pos).getBlock(), 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    private static ItemStack newWand() {
+        return new ItemStack(ModItems.wandOfVariance.asItem());
+    }
+
+    private static ItemStack wand(Item replace, Item... mix) {
+        ItemStack wand = newWand();
+        SimpleContainer container = new SimpleContainer(42);
+        container.setItem(36, new ItemStack(replace));
+        for (int i = 0; i < mix.length; i++) {
+            container.setItem(37 + i, new ItemStack(mix[i]));
+        }
+        WandContents.save(wand, container);
+        return wand;
+    }
+
+    private static InteractionResult cast(ServerLevel level, ServerPlayer player, InteractionHand hand) {
+        return ((WandItem) player.getItemInHand(hand).getItem()).useWand(level, player, hand);
+    }
+
+    private static int owned(Player player, Item item) {
+        int count = 0;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (stack.getItem() == item) count += stack.getCount();
+        }
+        return count;
+    }
+
+    private static boolean holds(WandOfVarianceMenu menu, int slot, Item item) {
+        return menu.getSlot(slot).getItem().getItem() == item;
+    }
+
+    /** The enum for the kind of click has another name on newer versions, but the same order. */
+    private static void click(WandOfVarianceMenu menu, int slot, int kind, Player player) throws Exception {
+        for (Method method : WandOfVarianceMenu.class.getDeclaredMethods()) {
+            Class<?>[] types = method.getParameterTypes();
+            if (types.length == 4 && types[0] == int.class && types[2].isEnum()) {
+                method.invoke(menu, slot, 0, types[2].getEnumConstants()[kind], player);
+                return;
+            }
+        }
+        throw new IllegalStateException("The menu has no clicked method");
+    }
+
+    /** Its own class, because dedicated servers don't have Minecraft's client classes. */
+    private static final class ClientSide {
+
+        /** What the player really sees: the menu on the client, not the one on the server. */
+        static String openMenu() {
+            Minecraft minecraft = Minecraft.getInstance();
+            return minecraft.submit(() -> {
+                AbstractContainerMenu menu = minecraft.player.containerMenu;
+                StringBuilder shown = new StringBuilder(menu.getClass().getSimpleName());
+                for (int slot = 0; slot < 6; slot++) {
+                    shown.append(' ').append(BuiltInRegistries.ITEM.getKey(menu.getSlot(slot).getItem().getItem()).getPath());
+                }
+                return shown.toString();
+            }).join();
+        }
+    }
+
+    private interface Task {
+        void run() throws Exception;
+    }
+
+    private static void background(Task task) {
+        Thread thread = new Thread(() -> {
+            try {
+                task.run();
+            } catch (Throwable t) {
+                System.out.println("[SELFTEST] FAIL " + t);
+                t.printStackTrace(System.out);
+            }
+        }, "selftest");
+        thread.setDaemon(true);
+        thread.start();
+    }
+}

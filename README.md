@@ -142,8 +142,11 @@ To try it in a development client, use `./gradlew :fabric:runClient -Pmc=26.4`, 
 | [`fabric/`](fabric), [`forge/`](forge), [`neoforge/`](neoforge) | Entry points and metadata for each loader. Forge 26.3 and newer also has a small workaround for a crash in Balm |
 | [`versions/`](versions) | One file per Minecraft target, with its loader, Balm and Java versions |
 | [`buildSrc/`](buildSrc) | The Gradle setup the projects share |
+| [`test/`](test) | Tests the mod on real servers |
 | [`branding/`](branding) | Banner, icon, headers and badges, drawn in code |
 | [`curseforge.html`](curseforge.html) | The description on CurseForge |
+
+**Testing:** `python3 test/servertest.py --accept-eula` starts a real server for every version and loader, uses the wand on it and checks what happens. It takes about 10 minutes, or longer the first time. `--mc 26.4 --loader fabric` tests only that part, and `--client` also opens the game and takes screenshots. Everything it needs is listed at the top of [`test/servertest.py`](test/servertest.py).
 
 **Releasing:** raise `mod_revision` in `gradle.properties`, update `CHANGELOG.md`, and run the [`publish-curseforge`](.github/workflows/publish-curseforge.yml) workflow from the Actions tab. It uploads every jar with the API token in the repository secret `CURSEFORGE_TOKEN`, which you can create on [CurseForge](https://www.curseforge.com/account/api-tokens). Tick "Dry run" to try it without uploading.
 
