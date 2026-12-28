@@ -2,10 +2,12 @@ package tech.jarno.wandofvariance.item;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
@@ -21,7 +23,16 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import net.minecraft.world.level.block.state.properties.WallSide;
 import tech.jarno.wandofvariance.WandOfVariance;
+import tech.jarno.wandofvariance.compat.BlockEntityCompat;
 import tech.jarno.wandofvariance.menu.ModMenus;
 import tech.jarno.wandofvariance.menu.WandOfVarianceMenu;
 
@@ -36,7 +47,7 @@ import java.util.Map;
 public final class SelfTest {
 
     /** How many checks there are, so that one that silently stops running counts as a failure. Raise it with every new check. */
-    private static final int CHECKS = 34;
+    private static final int CHECKS = 53;
 
     private static final BlockPos TOP = new BlockPos(0, 186, 0);
     /** Blocks in range of a cast at TOP with the default radius of 5: 11 x 11 wide, and the 6 layers that aren't air. */
@@ -90,6 +101,8 @@ public final class SelfTest {
 
         testItem(level, player);
         testCasting(level, player);
+        testShapes(level, player);
+        testLeftAlone(level, player);
         for (InteractionHand hand : InteractionHand.values()) {
             testMenu(player, hand);
         }
@@ -186,6 +199,153 @@ public final class SelfTest {
         result = cast(level, player, main);
         check("item that isn't a block does nothing", result == InteractionResult.FAIL, result);
         player.setItemInHand(main, ItemStack.EMPTY);
+    }
+
+    /** Blocks with a direction or shape keep it, and blocks made of more than one item cost and give back that many. */
+    private static void testShapes(ServerLevel level, ServerPlayer player) {
+        BlockPos pos = TOP.above();
+        player.setGameMode(GameType.SURVIVAL);
+
+        BlockState stairs = Blocks.STONE_BRICK_STAIRS.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST)
+                .setValue(BlockStateProperties.HALF, Half.TOP);
+        BlockState found = swapOne(level, player, stairs, Items.STONE_BRICK_STAIRS, Items.COBBLESTONE_STAIRS, 1);
+        check("stairs keep their direction", found == Blocks.COBBLESTONE_STAIRS.withPropertiesOf(stairs), found);
+
+        BlockState log = Blocks.OAK_LOG.defaultBlockState().setValue(BlockStateProperties.AXIS, Direction.Axis.X);
+        found = swapOne(level, player, log, Items.OAK_LOG, Items.SPRUCE_LOG, 1);
+        check("logs keep their direction", found == Blocks.SPRUCE_LOG.withPropertiesOf(log), found);
+
+        BlockState slab = Blocks.COBBLESTONE_SLAB.defaultBlockState().setValue(BlockStateProperties.SLAB_TYPE, SlabType.DOUBLE);
+        found = swapOne(level, player, slab, Items.COBBLESTONE_SLAB, Items.ANDESITE_SLAB, 2);
+        check("double slab stays double", found == Blocks.ANDESITE_SLAB.withPropertiesOf(slab), found);
+        check("double slab trades two for two", owned(player, Items.ANDESITE_SLAB) == 0 && owned(player, Items.COBBLESTONE_SLAB) == 2,
+                owned(player, Items.ANDESITE_SLAB) + " left, " + owned(player, Items.COBBLESTONE_SLAB) + " back");
+
+        found = swapOne(level, player, slab, Items.COBBLESTONE_SLAB, Items.ANDESITE_SLAB, 1);
+        check("one slab is not enough for a double slab", found == slab && owned(player, Items.ANDESITE_SLAB) == 1
+                && owned(player, Items.COBBLESTONE_SLAB) == 0, found + ", " + owned(player, Items.ANDESITE_SLAB) + " left");
+
+        found = swapOne(level, player, slab, Items.COBBLESTONE_SLAB, Items.ANDESITE, 1);
+        check("double slab gives two slabs back", found.getBlock() == Blocks.ANDESITE && owned(player, Items.COBBLESTONE_SLAB) == 2,
+                owned(player, Items.COBBLESTONE_SLAB) + " back");
+
+        BlockState candles = Blocks.CANDLE.defaultBlockState().setValue(BlockStateProperties.CANDLES, 3);
+        found = swapOne(level, player, candles, Items.CANDLE, Items.SEA_PICKLE, 1);
+        check("three candles give three back", found.getBlock() == Blocks.SEA_PICKLE && owned(player, Items.CANDLE) == 3
+                && owned(player, Items.SEA_PICKLE) == 0, found + ", " + owned(player, Items.CANDLE) + " back");
+
+        // Next to a block of stone, which they have to connect to
+        found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.OAK_FENCE, 1, pos.east());
+        check("fences connect", found.getBlock() == Blocks.OAK_FENCE && found.getValue(BlockStateProperties.EAST)
+                && !found.getValue(BlockStateProperties.WEST), found);
+        found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.ANDESITE_WALL, 1, pos.east());
+        check("walls connect", found.getBlock() == Blocks.ANDESITE_WALL && found.getValue(BlockStateProperties.EAST_WALL) != WallSide.NONE
+                && found.getValue(BlockStateProperties.WEST_WALL) == WallSide.NONE, found);
+
+        // Leaves that a player places never decay
+        found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.OAK_LEAVES, 1);
+        check("leaves don't decay", found.getBlock() == Blocks.OAK_LEAVES && found.getValue(BlockStateProperties.PERSISTENT), found);
+
+        // A torch can't float: air below pos
+        level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), 2);
+        level.setBlock(pos, Blocks.COBBLESTONE.defaultBlockState(), 2);
+        player.setItemInHand(InteractionHand.MAIN_HAND, wand(Items.COBBLESTONE, Items.TORCH));
+        player.getInventory().setItem(10, new ItemStack(Items.TORCH));
+        InteractionResult result = cast(level, player, InteractionHand.MAIN_HAND);
+        check("block that can't stay there isn't placed", result == InteractionResult.FAIL
+                && level.getBlockState(pos).getBlock() == Blocks.COBBLESTONE && owned(player, Items.TORCH) == 1, level.getBlockState(pos));
+    }
+
+    /** Blocks the wand must not touch, because that would create or destroy something, or because the player can't build there. */
+    private static void testLeftAlone(ServerLevel level, ServerPlayer player) {
+        InteractionHand main = InteractionHand.MAIN_HAND;
+        BlockPos pos = TOP.above();
+
+        buildStone(level);
+        BlockState door = Blocks.OAK_DOOR.defaultBlockState();
+        level.setBlock(pos, door, 2);
+        level.setBlock(pos.above(), door.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER), 2);
+        player.getInventory().clearContent();
+        player.setItemInHand(main, wand(Items.OAK_DOOR, Items.COBBLESTONE));
+        player.getInventory().setItem(10, new ItemStack(Items.COBBLESTONE, 8));
+        cast(level, player, main);
+        check("doors stay whole", level.getBlockState(pos).getBlock() == Blocks.OAK_DOOR
+                && level.getBlockState(pos.above()).getBlock() == Blocks.OAK_DOOR && owned(player, Items.OAK_DOOR) == 0,
+                level.getBlockState(pos) + ", " + owned(player, Items.OAK_DOOR) + " doors back");
+
+        buildStone(level);
+        Block bed = BuiltInRegistries.BLOCK.stream().filter(b -> b.defaultBlockState().hasProperty(BlockStateProperties.BED_PART)).findFirst().orElseThrow();
+        BlockState foot = bed.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
+        level.setBlock(pos, foot.setValue(BlockStateProperties.BED_PART, BedPart.FOOT), 2);
+        level.setBlock(pos.east(), foot.setValue(BlockStateProperties.BED_PART, BedPart.HEAD), 2);
+        player.setItemInHand(main, wand(bed.asItem(), Items.COBBLESTONE));
+        cast(level, player, main);
+        check("beds stay whole", level.getBlockState(pos).getBlock() == bed && level.getBlockState(pos.east()).getBlock() == bed
+                && owned(player, bed.asItem()) == 0, level.getBlockState(pos));
+
+        buildStone(level);
+        // With a command, because the code for signs is different on newer versions
+        MinecraftServer server = level.getServer();
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "setblock " + pos.getX() + " " + pos.getY()
+                + " " + pos.getZ() + " minecraft:oak_sign{front_text:{messages:['\"Home\"','\"\"','\"\"','\"\"']}}");
+        String before = signData(level, pos);
+        player.setItemInHand(main, wand(Items.OAK_SIGN, Items.COBBLESTONE));
+        cast(level, player, main);
+        check("sign keeps its text", before.contains("Home") && before.equals(signData(level, pos)), before);
+
+        BlockState found = swapOne(level, player, Blocks.CAKE.defaultBlockState().setValue(BlockStateProperties.BITES, 6), Items.CAKE, Items.COBBLESTONE, 1);
+        check("no whole cake for an eaten one", found.getBlock() == Blocks.CAKE && owned(player, Items.CAKE) == 0, found);
+
+        found = swapOne(level, player, Blocks.BARREL.defaultBlockState(), Items.BARREL, Items.COBBLESTONE, 1);
+        check("empty barrel is replaced", found.getBlock() == Blocks.COBBLESTONE && owned(player, Items.BARREL) == 1, found);
+
+        buildStone(level);
+        level.setBlock(pos, Blocks.SHULKER_BOX.defaultBlockState(), 2);
+        ((Container) level.getBlockEntity(pos)).setItem(0, new ItemStack(Items.DIAMOND, 3));
+        player.getInventory().clearContent();
+        player.setItemInHand(main, wand(Items.SHULKER_BOX, Items.COBBLESTONE));
+        player.getInventory().setItem(10, new ItemStack(Items.COBBLESTONE, 8));
+        cast(level, player, main);
+        check("filled shulker box keeps its items", level.getBlockEntity(pos) instanceof Container box
+                && box.getItem(0).getCount() == 3, level.getBlockState(pos));
+
+        buildStone(level);
+        player.setGameMode(GameType.ADVENTURE);
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE));
+        player.getInventory().setItem(10, new ItemStack(Items.COBBLESTONE, 64));
+        InteractionResult result = cast(level, player, main);
+        check("no casting in adventure mode", result == InteractionResult.FAIL
+                && blocks(level, true).get(Blocks.STONE) == IN_RANGE, result);
+
+        // The game has one rule for the world border and spawn protection. The border is the one that's easy to move
+        player.setGameMode(GameType.CREATIVE);
+        double size = level.getWorldBorder().getSize();
+        level.getWorldBorder().setSize(5);
+        cast(level, player, main);
+        level.getWorldBorder().setSize(size);
+        int changed = blocks(level, true).getOrDefault(Blocks.COBBLESTONE, 0);
+        boolean outside = level.getBlockState(TOP.offset(4, 0, 0)).getBlock() == Blocks.COBBLESTONE;
+        check("nothing changes where players can't build", changed > 0 && !outside, changed + " replaced");
+        player.setItemInHand(main, ItemStack.EMPTY);
+    }
+
+    private static String signData(ServerLevel level, BlockPos pos) {
+        BlockEntity sign = level.getBlockEntity(pos);
+        return sign == null ? "no sign" : BlockEntityCompat.save(sign, level).toString();
+    }
+
+    /** Casts at a single block on top of the stone, with that many of the new block in the inventory and stone at the given spots. Returns what's there after it. */
+    private static BlockState swapOne(ServerLevel level, ServerPlayer player, BlockState old, Item replace, Item with, int count, BlockPos... stone) {
+        buildStone(level);
+        for (BlockPos pos : stone) {
+            level.setBlock(pos, Blocks.STONE.defaultBlockState(), 2);
+        }
+        level.setBlock(TOP.above(), old, 2);
+        player.getInventory().clearContent();
+        player.setItemInHand(InteractionHand.MAIN_HAND, wand(replace, with));
+        player.getInventory().setItem(10, new ItemStack(with, count));
+        cast(level, player, InteractionHand.MAIN_HAND);
+        return level.getBlockState(TOP.above());
     }
 
     /** Slot 0 is the block to replace, 1 to 5 are the mix, and the player's own inventory starts at 6. */
@@ -301,10 +461,10 @@ public final class SelfTest {
         player.setYRot(0);
     }
 
-    /** A block of stone with TOP in the middle of its top layer, wider than a cast. */
+    /** A block of stone with TOP in the middle of its top layer, wider than a cast. The 16 keeps half doors from dropping items. */
     private static void buildStone(ServerLevel level) {
         for (BlockPos pos : BlockPos.betweenClosed(TOP.offset(-8, -8, -8), TOP.offset(8, 8, 8))) {
-            level.setBlock(pos, (pos.getY() <= TOP.getY() ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 2);
+            level.setBlock(pos, (pos.getY() <= TOP.getY() ? Blocks.STONE : Blocks.AIR).defaultBlockState(), 2 | 16);
         }
     }
 

@@ -12,6 +12,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import tech.jarno.wandofvariance.compat.PlayerCompat;
@@ -29,6 +30,10 @@ public final class BlockMixer {
 
     /** Only call this on the server. */
     public static InteractionResult cast(Level level, Player player, ItemStack wand, int range, int radius) {
+        if (!player.mayBuild()) {
+            notify(player, "cannot_build");
+            return InteractionResult.FAIL;
+        }
         Container contents = WandContents.load(wand);
 
         Item toReplace = contents.getItem(WandMenu.REPLACE_SLOT).getItem();
@@ -55,31 +60,47 @@ public final class BlockMixer {
             return InteractionResult.PASS;
         }
 
-        List<BlockPos> positions = findBlocks(level, ((BlockHitResult) target).getBlockPos(), radius, toReplace);
+        List<BlockPos> positions = findBlocks(level, player, ((BlockHitResult) target).getBlockPos(), radius, toReplace);
         if (positions.isEmpty()) {
             notify(player, "no_replacable_block_targeted");
             return InteractionResult.FAIL;
         }
 
+        boolean anyFits = false;
         for (BlockPos pos : positions) {
-            BlockItem replacement = mix.get(player.getRandom().nextInt(mix.size()));
-            if (replacement == toReplace) {
+            // Replacing one block can break another, like the sugar cane above it
+            if (!BlockSwap.canReplace(level, player, pos, toReplace)) {
                 continue;
             }
-            if (!player.isCreative() && !payWithInventory(player, replacement, toReplace)) {
+            BlockItem replacement = mix.get(player.getRandom().nextInt(mix.size()));
+            if (replacement == toReplace) {
+                anyFits = true;
+                continue;
+            }
+            BlockState old = level.getBlockState(pos);
+            BlockState fitting = BlockSwap.fit(level, pos, old, replacement.getBlock());
+            if (fitting == null) {
+                continue;
+            }
+            anyFits = true;
+            if (!player.isCreative() && !payWithInventory(player, replacement, BlockSwap.itemCount(fitting), toReplace, BlockSwap.itemCount(old))) {
                 notify(player, "no_replacer_blocks_left");
                 return InteractionResult.FAIL;
             }
-            level.setBlock(pos, replacement.getBlock().defaultBlockState(), 3);
+            level.setBlock(pos, fitting, 3);
+        }
+        if (!anyFits) {
+            notify(player, "no_fitting_block");
+            return InteractionResult.FAIL;
         }
         return InteractionResult.SUCCESS;
     }
 
     /** Every matching block in the cube around the center, in random order so running out of blocks doesn't leave a straight edge. */
-    private static List<BlockPos> findBlocks(Level level, BlockPos center, int radius, Item toReplace) {
+    private static List<BlockPos> findBlocks(Level level, Player player, BlockPos center, int radius, Item toReplace) {
         List<BlockPos> positions = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
-            if (level.getBlockState(pos).getBlock().asItem() == toReplace) {
+            if (BlockSwap.canReplace(level, player, pos, toReplace)) {
                 positions.add(pos.immutable());
             }
         }
@@ -87,15 +108,20 @@ public final class BlockMixer {
         return positions;
     }
 
-    /** Takes one block from the player and hands them the one it replaces. */
-    private static boolean payWithInventory(Player player, Item replacement, Item replaced) {
+    /** Takes what the new block is made of from the player and hands them what the old one was made of. */
+    private static boolean payWithInventory(Player player, Item replacement, int cost, Item replaced, int refund) {
         Inventory inventory = player.getInventory();
-        int slot = inventory.findSlotMatchingItem(new ItemStack(replacement));
-        if (slot == -1) {
-            return false;
+        for (int paid = 0; paid < cost; paid++) {
+            int slot = inventory.findSlotMatchingItem(new ItemStack(replacement));
+            if (slot == -1) {
+                if (paid > 0) {
+                    PlayerCompat.giveOrDrop(player, new ItemStack(replacement, paid));
+                }
+                return false;
+            }
+            inventory.getItem(slot).shrink(1);
         }
-        inventory.getItem(slot).shrink(1);
-        PlayerCompat.giveOrDrop(player, new ItemStack(replaced));
+        PlayerCompat.giveOrDrop(player, new ItemStack(replaced, refund));
         return true;
     }
 

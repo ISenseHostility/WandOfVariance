@@ -8,6 +8,8 @@
   "notification.wandofvariance.no_setter_block": "No setter blocks set",
   "notification.wandofvariance.out_of_range": "Targeted block out of range",
   "notification.wandofvariance.no_replacable_block_targeted": "No replaceable blocks targeted",
+  "notification.wandofvariance.no_fitting_block": "The mix doesn't fit here",
+  "notification.wandofvariance.cannot_build": "You can't build here",
   "notification.wandofvariance.not_enough_replacer_blocks": "Not enough replacer blocks left",
   "notification.wandofvariance.no_replacer_blocks_left": "No replacer blocks left"
 }
