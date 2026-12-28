@@ -26,6 +26,7 @@ A big wall of one block looks flat. Mixing in other blocks by hand looks great, 
 
 - **🎨 Your own mix:** up to five blocks, vanilla or modded. Put the same block in twice to see more of it.
 - **🎯 Only what you picked:** windows, doors, floors and everything else in the area stay as they are.
+- **🪜 Same shape:** stairs, slabs, logs and walls keep their direction and shape.
 - **🏰 Big areas at once:** a cast covers 11 × 11 × 11 blocks, from up to 100 blocks away. Both are in the [config](#configuration).
 - **⚖️ Fair in survival:** every block comes from your inventory, and you get the old one back. In creative it's free.
 - **🧰 Set up once:** each wand remembers its own mix, so you can keep one per palette.
@@ -96,8 +97,9 @@ A radius of 20 is already almost 69,000 blocks per cast, so go easy on big numbe
 <img src="branding/headers/compatibility.png" alt="Compatibility" width="100%">
 
 - **Blocks from other mods** work, both as the block to replace and in the mix.
-- **Blocks with a direction or shape** (stairs, slabs, logs, doors) are placed the way they face by default, so the wand is best for full blocks.
-- **Land claims:** the wand changes blocks directly, so claim and protection mods may not stop it. Keep that in mind on public servers.
+- **Blocks with a direction or shape:** stairs, slabs, logs, walls and the like keep the direction and shape of the block they replace, as long as the new block has it too. Replacing a double slab with other slabs costs two and gives two back.
+- **Blocks the wand leaves alone:** doors, beds, tall plants, and blocks that hold something, like a filled chest or a sign with text. That way nothing gets lost.
+- **Protected areas:** the wand follows adventure mode, spawn protection and the world border. It changes blocks directly though, so claim and protection mods may not stop it. Keep that in mind on public servers.
 
 Found a mod that doesn't get along? Please [open an issue](https://github.com/ISenseHostility/WandOfVariance/issues).
 
@@ -105,7 +107,10 @@ Found a mod that doesn't get along? Please [open an issue](https://github.com/IS
 <img src="branding/headers/faq.png" alt="FAQ" width="100%">
 
 **It says "No replaceable blocks targeted". Why?**<br>
-None of the blocks around the spot you aim at is the one in the wand's first slot. Sneak + right-click to check it. Similar blocks, like Stone and Smooth Stone, are different blocks to the wand.
+None of the blocks around the spot you aim at is the one in the wand's first slot, or they're all blocks the wand leaves alone, like doors and filled chests. Sneak + right-click to check it. Similar blocks, like Stone and Smooth Stone, are different blocks to the wand.
+
+**It says "The mix doesn't fit here". Why?**<br>
+None of the blocks in your mix can stay where they would go, like a torch in the air, or they're doors, beds or tall plants, which the wand doesn't place.
 
 **It stopped halfway. Why?**<br>
 In survival, the wand stops as soon as it picks a block that isn't in your inventory. Get more of it and cast again: the blocks that are already mixed stay as they are.
