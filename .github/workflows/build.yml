@@ -1,0 +1,44 @@
+name: build
+# Builds every Minecraft target on every loader, to catch code that only works on some of them.
+on:
+  push:
+    branches: [latest]
+    paths-ignore: ['**.md', 'curseforge.html', 'branding/**', '.github/ISSUE_TEMPLATE/**']
+  pull_request:
+    paths-ignore: ['**.md', 'curseforge.html', 'branding/**', '.github/ISSUE_TEMPLATE/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Minecraft ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ['1.20.1', '1.21.1', '26.1', '26.2', '26.3', '26.4']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+      # Also checks the Gradle wrapper jar
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build
+        run: ./gradlew build -Pmc=${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wandofvariance-${{ matrix.target }}
+          path: |
+            */build/libs/wandofvariance-*.jar
+            !common/build/libs/*
+            !**/*-sources.jar
+          if-no-files-found: error

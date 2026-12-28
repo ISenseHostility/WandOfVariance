@@ -1,0 +1,63 @@
+name: Report a bug
+description: Something in Wand of Variance doesn't work the way it should, or the game crashes.
+labels: [ bug ]
+body:
+  # The ids and options of the first two fields are used in .github/advanced-issue-labeler.yml.
+  - type: dropdown
+    id: minecraftVersion
+    attributes:
+      label: Minecraft version
+      options:
+        - 26.4 or 26.4.1 (LTS)
+        - 26.3 (LTS)
+        - 26.2 (LTS)
+        - 26.1, 26.1.1 or 26.1.2 (LTS)
+        - 1.21.1 (LTS)
+        - 1.20.1 (LTS)
+        - Another version
+    validations:
+      required: true
+  - type: dropdown
+    id: modLoader
+    attributes:
+      label: Mod loader
+      options:
+        - Fabric
+        - Forge
+        - NeoForge
+    validations:
+      required: true
+  - type: input
+    id: modVersion
+    attributes:
+      label: Wand of Variance version
+      description: The version at the end of the name of the mod's jar file.
+      placeholder: 26.4.0.1
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens, and what should happen instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I make it happen?
+      description: Say which blocks are in the wand, and whether you play in creative or survival, alone or on a server. If you changed the config, add those settings too.
+      placeholder: |
+        1. Set the wand to replace Stone Bricks with ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: otherMods
+    attributes:
+      label: Other mods
+      description: The mods the blocks are from, or the name of the modpack.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log or crash report
+      description: If the game crashed, attach the file from the crash-reports folder, or logs/latest.log.
