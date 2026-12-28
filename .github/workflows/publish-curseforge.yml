@@ -33,10 +33,6 @@ on:
         type: choice
         default: release
         options: [release, beta, alpha]
-      modrinth:
-        description: 'Also upload to Modrinth (needs the secret MODRINTH_TOKEN)'
-        type: boolean
-        default: false
       dry_run:
         description: 'Dry run: build and check everything, but upload nothing'
         type: boolean
@@ -56,11 +52,9 @@ jobs:
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v5
-      - name: Check the API tokens
+      - name: Check the API token
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          MODRINTH: ${{ inputs.modrinth }}
         run: |
           if [ -z "$CURSEFORGE_TOKEN" ]; then
             echo "::error::Add a CurseForge API token as the repository secret CURSEFORGE_TOKEN (Settings > Secrets and variables > Actions)."
@@ -70,10 +64,6 @@ jobs:
           status=$(printf 'X-Api-Token: %s' "$CURSEFORGE_TOKEN" | curl -sS -o /dev/null -w '%{http_code}' --retry 3 -H @- https://minecraft.curseforge.com/api/game/versions)
           if [ "$status" != 200 ]; then
             echo "::error::CurseForge didn't accept CURSEFORGE_TOKEN (HTTP $status). Create a new one at https://www.curseforge.com/account/api-tokens."
-            exit 1
-          fi
-          if [ "$MODRINTH" = true ] && [ -z "$MODRINTH_TOKEN" ]; then
-            echo "::error::Add a Modrinth token as the repository secret MODRINTH_TOKEN, or untick Modrinth."
             exit 1
           fi
       - name: List the jars to build
@@ -120,7 +110,7 @@ jobs:
           java-version: 25
       # Also checks the Gradle wrapper jar
       - uses: gradle/actions/setup-gradle@v5
-      # Built before the tokens are around, and only uploaded once it works
+      # Built before the token is around, and only uploaded once it works
       - name: Build
         run: ./gradlew ":$LOADER:build" "-Pmc=$TARGET"
         env:
@@ -134,15 +124,6 @@ jobs:
           RELEASE_TYPE: ${{ inputs.release_type }}
           DRY_RUN: ${{ inputs.dry_run && '-Pdry_run' || '' }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-      - name: Upload to Modrinth
-        if: ${{ inputs.modrinth }}
-        run: ./gradlew ":$LOADER:modrinth" "-Pmc=$TARGET" "-Prelease_type=$RELEASE_TYPE" $DRY_RUN
-        env:
-          TARGET: ${{ matrix.target }}
-          LOADER: ${{ matrix.loader }}
-          RELEASE_TYPE: ${{ inputs.release_type }}
-          DRY_RUN: ${{ inputs.dry_run && '-Pdry_run' || '' }}
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:

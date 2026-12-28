@@ -11,7 +11,7 @@ changes.
 
 | File | Size | Used for |
 | --- | --- | --- |
-| [`icon.png`](icon.png) | 512 × 512 | Project avatar on CurseForge and Modrinth |
+| [`icon.png`](icon.png) | 512 × 512 | Project avatar on CurseForge |
 | [`logo.png`](logo.png) | 1298 × 300 | Icon and wordmark, transparent background |
 | [`banner.png`](banner.png) | 1600 × 512 | Hero banner at the top of the README and the CurseForge page |
 | [`how-it-works.png`](how-it-works.png) | 1600 × 432 | The four steps from opening the wand to casting it |
@@ -81,7 +81,7 @@ version line, change `versions` in the `lts-versions` badge.
   [Silkscreen](https://fonts.google.com/specimen/Silkscreen) and
   [Pixelify Sans](https://fonts.google.com/specimen/Pixelify+Sans), under the
   SIL Open Font License 1.1 (see [`src/fonts/OFL.txt`](src/fonts/OFL.txt)).
-- CurseForge, Modrinth and GitHub glyphs: [Simple Icons](https://simpleicons.org/)
+- CurseForge and GitHub glyphs: [Simple Icons](https://simpleicons.org/)
   (CC0). The names and logos belong to their owners.
 - Everything else (pixel art, layouts, item textures) is part of Wand of
   Variance, under the [MIT License](../LICENSE).

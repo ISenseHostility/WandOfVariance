@@ -3,12 +3,10 @@
 <img src="branding/banner.png" alt="Wand of Variance: one cast mixes your walls right up" width="100%">
 
 [![CurseForge downloads](https://img.shields.io/curseforge/dt/1251630?style=for-the-badge&logo=curseforge&logoColor=white&label=CurseForge&labelColor=2a122b&color=f16436)](https://www.curseforge.com/minecraft/mc-mods/wand-of-variance)
-[![Modrinth downloads](https://img.shields.io/modrinth/dt/zX4H9Ytm?style=for-the-badge&logo=modrinth&logoColor=white&label=Modrinth&labelColor=2a122b&color=1f9e57)](https://modrinth.com/mod/wand-of-variance)
 [![LTS: 1.20.1, 1.21.1 and 26.x](https://img.shields.io/badge/LTS-1.20.1%20%C2%B7%201.21.1%20%C2%B7%2026.x-d9b32b?style=for-the-badge&labelColor=2a122b)](#versions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-a34f9b?style=for-the-badge&labelColor=2a122b)](LICENSE)
 
 <a href="https://www.curseforge.com/minecraft/mc-mods/wand-of-variance"><img src="branding/badges/curseforge.png" alt="Download on CurseForge" height="40"></a>
-<a href="https://modrinth.com/mod/wand-of-variance"><img src="branding/badges/modrinth.png" alt="Download on Modrinth" height="40"></a>
 <a href="#versions"><img src="branding/badges/lts-versions.png" alt="LTS versions: 1.20.1, 1.21.1 and 26.x" height="40"></a>
 <a href="LICENSE"><img src="branding/badges/license.png" alt="License: MIT" height="40"></a>
 <br>
@@ -76,7 +74,7 @@ The gaps on Forge come from Balm, the library this mod needs: it has no Forge ve
 <img src="branding/headers/installation.png" alt="Installation" width="100%">
 
 1. Install [Fabric](https://fabricmc.net/use/), [Forge](https://files.minecraftforge.net/) or [NeoForge](https://neoforged.net/) for one of the [versions above](#versions).
-2. Download Wand of Variance from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/wand-of-variance) or [Modrinth](https://modrinth.com/mod/wand-of-variance).
+2. Download Wand of Variance from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/wand-of-variance).
 3. Download [**Balm**](https://www.curseforge.com/minecraft/mc-mods/balm) and, on Fabric, [**Fabric API**](https://www.curseforge.com/minecraft/mc-mods/fabric-api).
 4. Put everything in your `mods` folder.
 

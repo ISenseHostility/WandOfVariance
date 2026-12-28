@@ -2,7 +2,6 @@ import net.darkhax.curseforgegradle.TaskPublishCurseForge
 
 plugins {
     id 'multiloader-common'
-    id 'com.modrinth.minotaur'
 }
 
 // Loader projects compile the common sources and resources directly into their own jar,
@@ -83,25 +82,4 @@ tasks.register('curseforge', TaskPublishCurseForge) {
             throw new GradleException('Set the CURSEFORGE_TOKEN environment variable to a CurseForge API token to upload files.')
         }
     }
-}
-
-// ./gradlew :fabric:modrinth -Pmc=26.4 does the same for Modrinth, with a token in MODRINTH_TOKEN.
-modrinth {
-    token = providers.environmentVariable('MODRINTH_TOKEN').orElse('')
-    projectId = modrinth_project_id
-    versionName = publishName
-    versionType = publishType
-    versionNumber = "${version}+${project.name}"
-    file = publishFile
-    changelog = rootProject.file('CHANGELOG.md').getText('UTF-8')
-    gameVersions = publishMinecraftVersions
-    loaders = publishLoaders.collect { it.toLowerCase(Locale.ROOT) }
-    detectLoaders = false
-    debugMode = project.hasProperty('dry_run')
-    dependencies {
-        publishDependencies.each { required.project it }
-    }
-}
-tasks.named('modrinth') {
-    dependsOn('build')
 }
