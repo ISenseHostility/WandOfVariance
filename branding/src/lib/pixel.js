@@ -430,7 +430,7 @@
       { mat: 'silver', group: 'head', z: 2, at: arc(R, (t) => 2.5 - 1.5 * t * t) },
       { mat: 'glow', group: 'head', z: 3.2, at: arc(R - 2, (t) => 1.1 - 0.5 * t) },
     ];
-    if (opts.spark !== false) parts.push({ mat: 'glow', group: 'spark', z: 4, at: (X, Y) => dome(X, Y, cx + 0.9, cy - 0.9, 2.6) });
+    if (opts.spark !== false) parts.push({ mat: 'glow', group: 'spark', z: 4, at: (X, Y) => dome(X, Y + (opts.lift || 0), cx + 0.9, cy - 0.9, 2.6) });
     return outline(solids(n, n, parts));
   };
 
@@ -783,9 +783,10 @@
 
   /**
    * The 32×32 mod icon: the wand laid across a wall. Below it the bricks are
-   * all the same, above it they are a mix.
+   * all the same, above it they are a mix. In icon.gif the wand swaps a few of
+   * them and swaps them back; the first of its frames is icon.png.
    */
-  function icon() {
+  function icon(f = 0) {
     const W = 32, H = 32;
     const sub = canvas(W, H);
     const c = sub.getContext('2d', { willReadFrequently: true });
@@ -796,6 +797,9 @@
       ['bricks', 'bricks', 'bricks', 'andesite'],
       ['bricks', 'bricks', 'bricks', 'bricks'],
     ];
+    // Blocks the wand swaps: column, row, the other block, and the frames it is there for.
+    const swaps = [[0, 2, 'cracked', 5, 17], [1, 2, 'chiseled', 7, 19], [2, 0, 'cobble', 9, 21], [2, 3, 'mossy', 11, 22], [3, 1, 'chiseled', 3, 14], [0, 0, 'andesite', 13, 23]];
+    swaps.forEach(([i, j, kind, from, to]) => { if (f >= from && f < to) kinds[j][i] = kind; });
     kinds.forEach((row, j) => row.forEach((k, i) => draw(c, block(k, 1 + Math.floor(rand() * 99)), i * 8, j * 8)));
 
     // Dusk over the wall, so the wand stands out, and its light on the bricks.
@@ -810,13 +814,19 @@
       if (!inner(x, y)) continue;
       const d = Math.hypot(x + 0.5 - 22, y + 0.5 - 10);
       const changed = kinds[y >> 3][x >> 3] !== 'bricks';
-      if (d < 6) tone(x, y, 1.05, C.glow, 0.3);
+      if (d < 6 + Math.sin(2 * Math.PI * f / 12)) tone(x, y, 1.05, C.glow, 0.3);
       else if (changed) tone(x, y, d < 14 ? 0.96 : 0.82, d < 14 ? C.glowLight : C.p6, d < 14 ? 0.08 : 0.12);
       else tone(x, y, 0.6, C.p5, 0.42);
     }
 
-    // The wand with its shadow.
-    const art = S.wand();
+    // A block that has just been swapped lights up for a moment.
+    swaps.forEach(([i, j, , from, to]) => [[from, 0.55], [from + 1, 0.25], [to, 0.55], [to + 1, 0.25]].forEach(([at, much]) => {
+      if (f !== at) return;
+      for (let y = j * 8; y < j * 8 + 8; y++) for (let x = i * 8; x < i * 8 + 8; x++) if (inner(x, y)) tone(x, y, 1, C.glowLight, much);
+    }));
+
+    // The wand with its shadow. The light between its horns floats up and down.
+    const art = S.wand({ lift: f > 5 && f < 18 ? 1 : 0 });
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       if (inner(x, y) && art.data[y] && art.data[y][x]) tone(x, y, 0.5, C.p1, 0.2);
     }
