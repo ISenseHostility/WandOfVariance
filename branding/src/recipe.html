@@ -16,42 +16,43 @@
 <body>
 <div id="art"><div class="layer"><div class="name">Wand of Variance</div></div></div>
 <script>
-  const { C, canvas, px, rect, vGradient, glow, draw, outline, S, frame, scaled, ready } = PX;
+  const { C, px, rect, vGradient, glow, draw, S, frame, part, glint, twinkles, show } = PX;
   const SCALE = 8, W = 140, H = 66;
-  const art = canvas(W, H);
-  const c = art.getContext('2d');
-  vGradient(c, 0, 0, W, H, [C.p4, C.p3, C.p3, C.p2]);
-  const inside = frame(c, W, H, 4, C.ink, null);
-  for (let x = 2; x < W - 2; x++) if (inside(x, 1)) { px(c, x, 1, C.p6); px(c, x, H - 2, C.p1); }
+  show(W, H, SCALE, (c) => {
+    vGradient(c, 0, 0, W, H, [C.p4, C.p3, C.p3, C.p2]);
+    const inside = frame(c, W, H, 4, C.ink, null);
+    for (let x = 2; x < W - 2; x++) if (inside(x, 1)) { px(c, x, 1, C.p6); px(c, x, H - 2, C.p1); }
 
-  // An item slot: dark on the top left, light on the bottom right.
-  const slot = (x, y, size) => {
-    rect(c, x, y, size, size, C.p2);
-    for (let i = 0; i < size; i++) {
-      px(c, x + i, y, C.p1); px(c, x, y + i, C.p1);
-      px(c, x + i, y + size - 1, C.p6); px(c, x + size - 1, y + i, C.p6);
+    // An item slot: dark on the top left, light on the bottom right.
+    const slot = (x, y, size) => {
+      rect(c, x, y, size, size, C.p2);
+      for (let i = 0; i < size; i++) {
+        px(c, x + i, y, C.p1); px(c, x, y + i, C.p1);
+        px(c, x + i, y + size - 1, C.p6); px(c, x + size - 1, y + i, C.p6);
+      }
+    };
+    const middle = (spr, x, y, size) => draw(c, spr, x + Math.floor((size - spr.w) / 2), y + Math.floor((size - spr.h) / 2));
+
+    // One after the other the ingredients shine, and hop. Then the arrow, and then the wand.
+    const items = [S.netherStar(), S.netheriteScrap(), S.stick()];
+    for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
+      const x = 6 + col * 18, y = 6 + row * 18;
+      slot(x, y, 18);
+      if (col === 1) middle(glint(items[row], part(1 + row * 6, 13)), x, y - (part(1 + row * 6, 7) % 1 > 0.2 ? 1 : 0), 18);
     }
-  };
-  const middle = (spr, x, y, size) => draw(c, spr, x + Math.floor((size - spr.w) / 2), y + Math.floor((size - spr.h) / 2));
+    twinkles(c, [[26, 9, 1], [38, 20, 1]], (i) => Math.sin(Math.PI * part(3 + i * 4, 8)));
 
-  const items = [S.netherStar(), S.netheriteScrap(), S.stick()];
-  for (let row = 0; row < 3; row++) for (let col = 0; col < 3; col++) {
-    const x = 6 + col * 18, y = 6 + row * 18;
-    slot(x, y, 18);
-    if (col === 1) middle(items[row], x, y, 18);
-  }
+    const arrow = S.crafts();
+    draw(c, glint(arrow, part(17, 14), C.glow), 65 + Math.round(1.4 * Math.sin(Math.PI * part(18, 10))), Math.floor((H - arrow.h) / 2));
 
-  const arrow = S.crafts();
-  draw(c, arrow, 65, Math.floor((H - arrow.h) / 2));
+    const done = Math.sin(Math.PI * part(26, 18));
+    slot(88, 11, 40);
+    glow(c, 108, 31, 18 + 3 * done, [C.p2, C.p3, C.p4, C.p5], (x, y) => x > 88 && x < 127 && y > 11 && y < 50);
+    draw(c, glint(S.wand({ lift: done > 0.5 ? 1 : 0 }), part(25, 20)), 92, 15);
+    twinkles(c, [[96, 20, 2], [124, 44, 1], [122, 15, 1]], (i) => 1 - Math.sin(Math.PI * part(4 + i * 6, 9)) + (i ? 1 : 0.5) * Math.sin(Math.PI * part(28 + i * 4, 9)));
 
-  slot(88, 11, 40);
-  glow(c, 108, 31, 18, [C.p2, C.p3, C.p4, C.p5], (x, y) => x > 88 && x < 127 && y > 11 && y < 50);
-  draw(c, S.wand(), 92, 15);
-  [[96, 20, 2], [124, 44, 1], [122, 15, 1]].forEach(([x, y, r]) => { const s = S.twinkle(r); draw(c, s, x - r, y - r); });
-
-  frame(c, W, H, 4, C.ink, null);
-  document.getElementById('art').prepend(scaled(art, SCALE));
-  ready();
+    frame(c, W, H, 4, C.ink, null);
+  }, 48);
 </script>
 </body>
 </html>

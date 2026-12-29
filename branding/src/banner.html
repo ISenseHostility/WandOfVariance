@@ -32,99 +32,106 @@
   </div>
 </div>
 <script>
-  const { C, canvas, px, vGradient, glow, draw, S, block, mixed, frame, scaled, shade, heights, grain, rng, ready } = PX;
+  const { C, px, vGradient, draw, S, block, mixed, frame, heights, grain, rng, clock, sway, part, flash, twinkles, rise, show } = PX;
   const W = 200, H = 64, SCALE = 8;
-  const art = canvas(W, H);
-  const c = art.getContext('2d', { willReadFrequently: true });
 
-  // Dusk: plum, a little brighter towards the horizon.
-  vGradient(c, 0, 0, W, H, [C.p0, C.p1, C.p2, C.p3, C.p4]);
-  const inside = frame(c, W, H, 4, C.ink, null);
-  const inner = (x, y) => inside(x, y) && x > 0 && y > 0 && x < W - 1 && y < H - 1;
-
-  // Dust in the air.
-  const rand = rng(12);
-  for (let k = 0; k < 70; k++) {
-    const x = 2 + Math.floor(rand() * (W - 4)), y = 2 + Math.floor(rand() * 48);
-    px(c, x, y, rand() < 0.5 ? C.p5 : rand() < 0.7 ? C.p6 : C.p8);
-  }
-
-  // A castle in the distance, with its lights on.
-  const tower = (x, w, top) => {
-    for (let i = 0; i < w; i++) for (let y = top - (i % 4 < 2 ? 2 : 0); y < 58; y++) if (inner(x + i, y)) px(c, x + i, y, C.p1);
-    px(c, x + Math.floor(w / 2), top + 4, C.glow); px(c, x + Math.floor(w / 2), top + 5, C.glowDark);
-  };
-  for (let x = 146; x < 166; x++) for (let y = 49 - (x % 4 < 2 ? 1 : 0); y < 58; y++) px(c, x, y, C.p1);
-  tower(146, 6, 42); tower(154, 6, 37); tower(162, 5, 44);
-
-  // Ground.
-  const ground = heights(W, 17, 56, 1, 1, [[0, 74, 56], [168, 199, 56]]);
-  for (let x = 1; x < W - 1; x++) for (let y = ground[x]; y < H - 1; y++) {
-    if (inner(x, y)) px(c, x, y, y === ground[x] ? C.p5 : y === ground[x] + 1 ? C.p2 : C.p1);
-  }
-  grain(c, 1, 58, W - 2, 5, 4, 0.1, [C.p0, C.p2], inner);
-
-  // The wall: every brick the same, except where the wand's light lands.
+  // The wall turns plain again, the wand gathers its light, and at frame CAST the spell flies off and mixes the wall up.
+  const CAST = 24, HIT = CAST + 3;
   const hit = { x: 27, y: 28, r: 20 };
-  const above = {};
-  for (let row = 0; row < 6; row++) {
-    let left = null;
-    for (let col = 0; col < 8; col++) {
-      if (row === 0 && col % 2 === 1) { left = null; above[col] = null; continue; } // battlements
-      const x = 1 + col * 8, y = 8 + row * 8;
-      const d = Math.hypot(x + 4 - hit.x, y + 4 - hit.y);
-      const kind = d < hit.r ? mixed(rand, left, above[col]) : 'bricks';
-      draw(c, block(kind, 1 + Math.floor(rand() * 999)), x, y);
-      left = above[col] = kind;
+  /** When a block this far from the middle of the spell turns plain (from the outside in), and when it's mixed again (from the inside out). */
+  const plainAt = (d) => 11 + Math.floor((1 - d / hit.r) * 7), mixedAt = (d) => HIT + Math.floor(d / hit.r * 8);
+
+  show(W, H, SCALE, (c) => {
+    // Dusk: plum, a little brighter towards the horizon.
+    vGradient(c, 0, 0, W, H, [C.p0, C.p1, C.p2, C.p3, C.p4]);
+    const inside = frame(c, W, H, 4, C.ink, null);
+    const inner = (x, y) => inside(x, y) && x > 0 && y > 0 && x < W - 1 && y < H - 1;
+
+    // Dust in the air.
+    const rand = rng(12), risen = rise(31);
+    for (let k = 0; k < 70; k++) {
+      const x = 2 + Math.floor(rand() * (W - 4)), y = 2 + Math.floor(rand() * 48) - risen(), color = rand() < 0.5 ? C.p5 : rand() < 0.7 ? C.p6 : C.p8;
+      if (inner(x, y)) px(c, x, y, color);
     }
-  }
-  // Light on the changed blocks, dusk on the rest.
-  const tint = (x, y, f, to, m) => {
-    const d = c.getImageData(x, y, 1, 1).data;
-    const t = [0, 2, 4].map((i) => parseInt(to.slice(1 + i, 3 + i), 16));
-    const v = [0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round((d[i] * (1 - m) + t[i] * m) * f))));
-    px(c, x, y, `rgb(${v})`);
-  };
-  const onWall = (x, y) => x >= 1 && x < 65 && y >= 8 && y < 56 && !(y < 16 && Math.floor((x - 1) / 8) % 2 === 1);
-  for (let y = 8; y < 56; y++) for (let x = 1; x < 65; x++) {
-    if (!onWall(x, y) || !inner(x, y)) continue;
-    const bx = 1 + Math.floor((x - 1) / 8) * 8 + 4, by = Math.floor(y / 8) * 8 + 4;
-    const changed = Math.hypot(bx - hit.x, by - hit.y) < hit.r;
-    const d = Math.hypot(x + 0.5 - hit.x, y + 0.5 - hit.y);
-    if (changed) tint(x, y, d < 9 ? 1.12 : 1.04, C.glowLight, d < 9 ? 0.2 : 0.1);
-    else tint(x, y, 0.62, C.p4, 0.4);
-  }
-  // Shadow of the wall on the ground.
-  for (let x = 2; x < 69; x++) if (inner(x, 56)) px(c, x, 56, C.p2);
 
-  // The wand, mirrored so it points at the wall, and the spell it is casting.
-  const wand = S.wand();
-  const wx = 42, wy = 27;
-  const focus = { x: wx + (wand.w - 23.5), y: wy + 10.5 };
-  for (let k = 0; k <= 22; k++) {
-    const t = k / 22;
-    const x = Math.round(focus.x + (hit.x - focus.x) * t), y = Math.round(focus.y + (hit.y - focus.y) * t - Math.sin(t * Math.PI) * 7);
-    px(c, x, y, k % 3 === 0 ? C.white : C.glowLight);
-    if (k % 2) px(c, x, y + 1, C.glow);
-    if (k % 4 === 1) px(c, x + 1, y - 1, C.glow);
-  }
-  draw(c, wand, wx, wy, { flip: true });
-  [[27, 27, 4], [15, 20, 2], [37, 17, 2], [20, 39, 2], [36, 38, 1], [11, 31, 1], [28, 14, 1]].forEach(([x, y, r]) => {
-    const s = S.twinkle(r); draw(c, s, x - r, y - r);
-  });
+    // A castle in the distance, with its lights on. One of them goes out for a while.
+    const tower = (x, w, top, lights = true) => {
+      for (let i = 0; i < w; i++) for (let y = top - (i % 4 < 2 ? 2 : 0); y < 58; y++) if (inner(x + i, y)) px(c, x + i, y, C.p1);
+      if (lights) { px(c, x + Math.floor(w / 2), top + 4, C.glow); px(c, x + Math.floor(w / 2), top + 5, C.glowDark); }
+    };
+    for (let x = 146; x < 166; x++) for (let y = 49 - (x % 4 < 2 ? 1 : 0); y < 58; y++) px(c, x, y, C.p1);
+    tower(146, 6, 42, clock.at < 9 || clock.at > 38); tower(154, 6, 37); tower(162, 5, 44);
 
-  // On the right, a stack of blocks still floating into place.
-  const boxed = (kind, seed, x, y) => {
-    for (let j = -1; j <= 8; j++) for (let i = -1; i <= 8; i++) if (i < 0 || j < 0 || i > 7 || j > 7) px(c, x + i, y + j, C.ink);
-    draw(c, block(kind, seed), x, y);
-  };
-  [['mossy', 3, 176, 48], ['andesite', 8, 185, 48], ['chiseled', 5, 180, 39], ['cracked', 3, 187, 29], ['cobble', 5, 176, 28]]
-    .forEach(([k, s, x, y]) => boxed(k, s, x, y));
-  [[186, 26, 2], [172, 37, 2], [195, 41, 1], [173, 25, 1], [193, 25, 1]].forEach(([x, y, r]) => { const s = S.twinkle(r); draw(c, s, x - r, y - r); });
+    // Ground.
+    const ground = heights(W, 17, 56, 1, 1, [[0, 74, 56], [168, 199, 56]]);
+    for (let x = 1; x < W - 1; x++) for (let y = ground[x]; y < H - 1; y++) {
+      if (inner(x, y)) px(c, x, y, y === ground[x] ? C.p5 : y === ground[x] + 1 ? C.p2 : C.p1);
+    }
+    grain(c, 1, 58, W - 2, 5, 4, 0.1, [C.p0, C.p2], inner);
 
-  frame(c, W, H, 4, C.ink, null);
-  document.getElementById('art').prepend(scaled(art, SCALE));
-  ready();
+    // The wall: every brick the same, except where the wand's light lands.
+    const above = {}, far = (x, y) => Math.hypot(x + 4 - hit.x, y + 4 - hit.y);
+    const magic = (d) => d < hit.r && (clock.at < plainAt(d) || clock.at >= mixedAt(d));
+    for (let row = 0; row < 6; row++) {
+      let left = null;
+      for (let col = 0; col < 8; col++) {
+        if (row === 0 && col % 2 === 1) { left = null; above[col] = null; continue; } // battlements
+        const x = 1 + col * 8, y = 8 + row * 8;
+        const d = far(x, y), kind = d < hit.r ? mixed(rand, left, above[col]) : 'bricks';
+        draw(c, block(magic(d) ? kind : 'bricks', 1 + Math.floor(rand() * 999)), x, y);
+        left = above[col] = kind;
+      }
+    }
+    // Light on the changed blocks, dusk on the rest.
+    const tint = (x, y, f, to, m) => {
+      const d = c.getImageData(x, y, 1, 1).data;
+      const t = [0, 2, 4].map((i) => parseInt(to.slice(1 + i, 3 + i), 16));
+      const v = [0, 1, 2].map((i) => Math.max(0, Math.min(255, Math.round((d[i] * (1 - m) + t[i] * m) * f))));
+      px(c, x, y, `rgb(${v})`);
+    };
+    const onWall = (x, y) => x >= 1 && x < 65 && y >= 8 && y < 56 && !(y < 16 && Math.floor((x - 1) / 8) % 2 === 1);
+    for (let y = 8; y < 56; y++) for (let x = 1; x < 65; x++) {
+      if (!onWall(x, y) || !inner(x, y)) continue;
+      const from = far(1 + Math.floor((x - 1) / 8) * 8, Math.floor(y / 8) * 8);
+      const d = Math.hypot(x + 0.5 - hit.x, y + 0.5 - hit.y);
+      if (magic(from)) tint(x, y, d < 9 ? 1.12 : 1.04, C.glowLight, d < 9 ? 0.2 : 0.1);
+      else tint(x, y, 0.62, C.p4, 0.4);
+      if (from < hit.r && flash(mixedAt(from))) tint(x, y, 1, C.glowLight, flash(mixedAt(from)));
+    }
+    // Shadow of the wall on the ground.
+    for (let x = 2; x < 69; x++) if (inner(x, 56)) px(c, x, 56, C.p2);
+
+    // The wand, mirrored so it points at the wall, and the spell it is casting.
+    const charge = clock.at < CAST ? part(CAST - 9, 8) : 1 - part(CAST, 4), kick = clock.at >= CAST && clock.at < CAST + 3 ? 1 : 0;
+    const wand = S.wand({ lift: Math.round(0.8 * sway()) });
+    const wx = 42, wy = 27;
+    const focus = { x: wx + (wand.w - 23.5), y: wy + 10.5 };
+    // The end of the last spell flies into the wall, and then the new one comes.
+    const tail = clock.at < CAST ? (clock.at - 3) * 4 : 0, head = clock.at < CAST ? 22 : (clock.at - CAST + 1) * 6;
+    for (let k = Math.max(0, tail); k <= Math.min(22, head); k++) {
+      const t = k / 22, n = k + 120 - clock.at; // the light runs towards the wall
+      const x = Math.round(focus.x + (hit.x - focus.x) * t), y = Math.round(focus.y + (hit.y - focus.y) * t - Math.sin(t * Math.PI) * 7);
+      px(c, x, y, n % 3 === 0 ? C.white : C.glowLight);
+      if (n % 2) px(c, x, y + 1, C.glow);
+      if (n % 4 === 1) px(c, x + 1, y - 1, C.glow);
+    }
+    draw(c, wand, wx + kick, wy + kick, { flip: true });
+    if (charge > 0) twinkles(c, [[52, 37, 4]], () => charge);
+    twinkles(c, [[27, 27, 4], [15, 20, 2], [37, 17, 2], [20, 39, 2], [36, 38, 1], [11, 31, 1], [28, 14, 1]],
+      (i) => (clock.at < CAST ? 1 - part(9 + i, 3) : part(HIT - 1 + i * 2, 3) - 0.5 * Math.sin(Math.PI * part(HIT + 4 + i * 2, 6))));
+
+    // On the right, a stack of blocks still floating into place.
+    const boxed = (kind, seed, x, y) => {
+      for (let j = -1; j <= 8; j++) for (let i = -1; i <= 8; i++) if (i < 0 || j < 0 || i > 7 || j > 7) px(c, x + i, y + j, C.ink);
+      draw(c, block(kind, seed), x, y);
+    };
+    const float = Math.round(1.4 * sway()), drift = Math.round(0.8 - 0.8 * Math.cos(Math.PI * clock.at / 12)), hop = Math.round(1.6 * Math.max(0, -sway(0.5)));
+    [['mossy', 3, 176, 48], ['andesite', 8, 185, 48], ['chiseled', 5, 180, 39 - hop], ['cracked', 3, 187, 29 - drift - hop], ['cobble', 5, 176, 28 - Math.max(-1, float) - hop]]
+      .forEach(([k, s, x, y]) => boxed(k, s, x, y));
+    twinkles(c, [[186, 26, 2], [172, 37, 2], [195, 41, 1], [173, 25, 1], [193, 25, 1]]);
+
+    frame(c, W, H, 4, C.ink, null);
+  }, 48);
 </script>
 </body>
 </html>

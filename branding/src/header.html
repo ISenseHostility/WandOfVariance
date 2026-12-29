@@ -21,28 +21,26 @@
   </div>
 </div>
 <script>
-  const { C, canvas, px, vGradient, glow, dither, draw, compose, outline, S, frame, scaled, rng, texture, block, mixed, ready, param } = PX;
+  const { C, canvas, px, vGradient, glow, dither, draw, compose, outline, S, frame, rng, texture, block, mixed, clock, sway, loop, glint, flash, lit, show, param } = PX;
   const W = 200, H = 20, SCALE = 8;
   const title = param('title', 'Section');
   const iconName = param('icon', 'star');
   document.querySelector('.back').textContent = title;
   document.querySelector('.front i').textContent = title;
 
-  Promise.all([document.fonts.ready, texture('item/wand_of_variance')]).then(([, wand]) => paint(wand))
+  Promise.all([document.fonts.ready, texture('item/wand_of_variance')]).then(([, wand]) => show(W, H, SCALE, (c) => paint(c, wand), 24))
     .catch((e) => console.error(e.message));
 
-  function paint(wand) {
-    const art = canvas(W, H);
-    const c = art.getContext('2d');
+  function paint(c, wand) {
     vGradient(c, 0, 0, W, H, [C.p4, C.p3, C.p2]);
     const inside = frame(c, W, H, 3, C.ink, null);
 
     // Bevel: light from above on the top edge, shadow at the bottom.
     for (let x = 2; x < W - 2; x++) { px(c, x, 1, C.p6); px(c, x, H - 2, C.p1); }
 
-    // A wall slides in from the right: plain bricks that turn into a mix.
+    // A wall slides in from the right: plain bricks that turn into a mix. Some blocks change for a while.
     const titleEnd = Math.ceil((200 + document.querySelector('.title').offsetWidth) / SCALE) + 8;
-    const rand = rng(title.length * 13 + 7);
+    const rand = rng(title.length * 13 + 7), pick = rng(title.length * 7 + 3);
     const wall = canvas(W, 16);
     const w = wall.getContext('2d');
     const above = {};
@@ -51,7 +49,8 @@
       for (let col = 0; col < W / 8; col++) {
         const x = col * 8, chance = (x - titleEnd - 24) / 36;
         const kind = rand() < chance ? mixed(rand, left, above[col]) : 'bricks';
-        draw(w, block(kind, 1 + Math.floor(rand() * 999)), x, row * 8);
+        const swaps = pick() < 0.22 && x > titleEnd + 24, from = 2 + Math.floor(pick() * 8), to = from + 7 + Math.floor(pick() * 5), other = mixed(pick, kind, left);
+        draw(w, lit(block(swaps && clock.at >= from && clock.at < to ? other : kind, 1 + Math.floor(rand() * 999)), swaps ? 0.7 * flash(from, to) : 0), x, row * 8);
         left = above[col] = kind;
       }
     }
@@ -63,30 +62,35 @@
       px(c, x, y + 2, `rgb(${pixels[i]}, ${pixels[i + 1]}, ${pixels[i + 2]})`);
     }
 
-    // Icon slot on the left.
+    // Icon slot on the left. Every icon moves a little.
+    const bob = Math.round(0.8 * sway());
     const icons = {
-      wand: () => outline(wand),
+      wand: () => glint(outline(wand)),
       star: () => S.star(),
-      shield: () => S.shield(),
-      table: () => S.craftingTable(),
-      gear: () => S.gear(15),
+      shield: () => glint(S.shield()),
+      table: () => glint(S.craftingTable()),
+      gear: () => S.gear(15, loop() * Math.PI / 4),
       puzzle: () => S.puzzle(),
       question: () => S.question(),
       hammer: () => S.hammer(),
-      bubble: () => S.bubble(),
+      bubble: () => S.bubble([3, 0, 1, 2][Math.floor(loop() * 4)]),
       arrow: () => {
         const a = S.arrow(), t = S.tray();
-        return compose(t.w, a.h + t.h - 2, [[t, 0, a.h - 2], [a, 1, 0]]);
+        return compose(t.w, a.h + t.h - 2, [[t, 0, a.h - 2], [a, 1, bob]]);
       },
     };
     const spr = icons[iconName]();
+    const [right, down] = { puzzle: [Math.max(0, bob), 0], question: [0, bob], hammer: [0, sway(2) > 0.6 ? 1 : 0] }[iconName] || [0, 0];
     const slot = { x: 3, y: 1, w: 18, h: 18 };
     glow(c, slot.x + slot.w / 2, slot.y + slot.h / 2, 11, [C.p4, C.p5], (x, y) => inside(x, y) && y > 1 && y < H - 2);
-    draw(c, spr, slot.x + Math.floor((slot.w - spr.w) / 2), slot.y + Math.floor((slot.h - spr.h) / 2));
+    draw(c, spr, slot.x + Math.floor((slot.w - spr.w) / 2) + right, slot.y + Math.floor((slot.h - spr.h) / 2) + down);
+    // The star and the wand have twinkles that light up next to them.
+    ({ star: [[7, 5], [17, 14]], wand: [[17, 9], [6, 6]] }[iconName] || []).forEach(([x, y], i) => {
+      const r = Math.round(1.6 * (i ? -sway() : sway()));
+      if (r > 0) draw(c, S.twinkle(r - 1), x - r + 1, y - r + 1);
+    });
 
     frame(c, W, H, 3, C.ink, null);
-    document.getElementById('art').prepend(scaled(art, SCALE));
-    ready();
   }
 </script>
 </body>

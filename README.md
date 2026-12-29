@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="branding/banner.png" alt="Wand of Variance: one cast mixes your walls right up" width="100%">
+<img src="branding/banner.gif" alt="Wand of Variance: one cast mixes your walls right up" width="100%">
 
 [![CurseForge downloads](https://img.shields.io/curseforge/dt/1251630?style=for-the-badge&logo=curseforge&logoColor=white&label=CurseForge&labelColor=2a122b&color=f16436)](https://www.curseforge.com/minecraft/mc-mods/wand-of-variance)
 [![LTS: 1.20.1, 1.21.1 and 26.x](https://img.shields.io/badge/LTS-1.20.1%20%C2%B7%201.21.1%20%C2%B7%2026.x-d9b32b?style=for-the-badge&labelColor=2a122b)](#versions)
@@ -20,7 +20,7 @@
 </div>
 
 <a name="about"></a>
-<img src="branding/headers/about.png" alt="About" width="100%">
+<img src="branding/headers/about.gif" alt="About" width="100%">
 
 A big wall of one block looks flat. Mixing in other blocks by hand looks great, but takes forever. **Wand of Variance** does it in one cast: tell the wand which block to replace, pick **up to five blocks** to mix in, and right-click. Every matching block around the spot you aim at becomes a random one from your mix.
 
@@ -32,9 +32,9 @@ A big wall of one block looks flat. Mixing in other blocks by hand looks great, 
 - **🧰 Set up once:** each wand remembers its own mix, so you can keep one per palette.
 
 <a name="how-it-works"></a>
-<img src="branding/headers/how-it-works.png" alt="How it works" width="100%">
+<img src="branding/headers/how-it-works.gif" alt="How it works" width="100%">
 
-<img src="branding/how-it-works.png" alt="Sneak and right-click to open the wand, pick the block to replace, fill the mix with up to five blocks, then right-click a wall to cast" width="100%">
+<img src="branding/how-it-works.gif" alt="Sneak and right-click to open the wand, pick the block to replace, fill the mix with up to five blocks, then right-click a wall to cast" width="100%">
 
 1. **Sneak + right-click** with the wand to open its menu.
 2. Put the block you want to **replace** in the slot on its own.
@@ -46,16 +46,16 @@ A big wall of one block looks flat. Mixing in other blocks by hand looks great, 
 **In survival** you need the blocks of your mix in your inventory. For each block the wand places, you get the replaced one back (or it drops at your feet when you're full). The wand stops when it picks a block you've run out of.
 
 <a name="recipe"></a>
-<img src="branding/headers/recipe.png" alt="Recipe" width="100%">
+<img src="branding/headers/recipe.gif" alt="Recipe" width="100%">
 
 <div align="center">
-<img src="branding/recipe.png" alt="A nether star above a netherite scrap above a stick makes the Wand of Variance" width="560">
+<img src="branding/recipe.gif" alt="A nether star above a netherite scrap above a stick makes the Wand of Variance" width="560">
 </div>
 
 A **Nether Star**, a **Netherite Scrap** and a **Stick**, from top to bottom. The wand never wears out and doesn't burn in lava. In creative it's in the Tools & Utilities tab.
 
 <a name="versions"></a>
-<img src="branding/headers/versions.png" alt="Versions" width="100%">
+<img src="branding/headers/versions.gif" alt="Versions" width="100%">
 
 Every version below has **long-term support (LTS)**: new features and fixes come to all of them.
 
@@ -72,7 +72,7 @@ Every version below has **long-term support (LTS)**: new features and fixes come
 The gaps on Forge come from Balm, the library this mod needs: it has no Forge version for 26.2, and its Forge version for 26.1 doesn't start.
 
 <a name="installation"></a>
-<img src="branding/headers/installation.png" alt="Installation" width="100%">
+<img src="branding/headers/installation.gif" alt="Installation" width="100%">
 
 1. Install [Fabric](https://fabricmc.net/use/), [Forge](https://files.minecraftforge.net/) or [NeoForge](https://neoforged.net/) for one of the [versions above](#versions).
 2. Download Wand of Variance from [CurseForge](https://www.curseforge.com/minecraft/mc-mods/wand-of-variance).
@@ -82,7 +82,7 @@ The gaps on Forge come from Balm, the library this mod needs: it has no Forge ve
 Playing multiplayer? Install it on the server and on every client.
 
 <a name="configuration"></a>
-<img src="branding/headers/configuration.png" alt="Configuration" width="100%">
+<img src="branding/headers/configuration.gif" alt="Configuration" width="100%">
 
 The config file is created the first time you start the game, at `config/wandofvariance-common.toml` (on NeoForge for 26.3 and newer: `config/wandofvariance-local.toml`). In multiplayer, the server's values count.
 
@@ -94,7 +94,7 @@ The config file is created the first time you start the game, at `config/wandofv
 A radius of 20 is already almost 69,000 blocks per cast, so go easy on big numbers.
 
 <a name="compatibility"></a>
-<img src="branding/headers/compatibility.png" alt="Compatibility" width="100%">
+<img src="branding/headers/compatibility.gif" alt="Compatibility" width="100%">
 
 - **Blocks from other mods** work, both as the block to replace and in the mix.
 - **Blocks with a direction or shape:** stairs, slabs, logs, walls and the like keep the direction and shape of the block they replace, as long as the new block has it too. Replacing a double slab with other slabs costs two and gives two back.
@@ -104,7 +104,7 @@ A radius of 20 is already almost 69,000 blocks per cast, so go easy on big numbe
 Found a mod that doesn't get along? Please [open an issue](https://github.com/ISenseHostility/WandOfVariance/issues).
 
 <a name="faq"></a>
-<img src="branding/headers/faq.png" alt="FAQ" width="100%">
+<img src="branding/headers/faq.gif" alt="FAQ" width="100%">
 
 **It says "No replaceable blocks targeted". Why?**<br>
 None of the blocks around the spot you aim at is the one in the wand's first slot, or they're all blocks the wand leaves alone, like doors and filled chests. Sneak + right-click to check it. Similar blocks, like Stone and Smooth Stone, are different blocks to the wand.
@@ -125,7 +125,7 @@ Yes. Every filled slot has the same chance, so three slots of Stone Bricks and o
 Yes. In multiplayer, install it on the server and on every client.
 
 <a name="building-from-source"></a>
-<img src="branding/headers/building.png" alt="Building from source" width="100%">
+<img src="branding/headers/building.gif" alt="Building from source" width="100%">
 
 Gradle has to run on Java 25. It downloads the older Java versions it needs by itself.
 
@@ -156,10 +156,10 @@ To try it in a development client, use `./gradlew :fabric:runClient -Pmc=26.4`, 
 **Releasing:** raise `mod_revision` in `gradle.properties`, update `CHANGELOG.md`, and run the [`publish-curseforge`](.github/workflows/publish-curseforge.yml) workflow from the Actions tab. It uploads every jar with the API token in the repository secret `CURSEFORGE_TOKEN`, which you can create on [CurseForge](https://www.curseforge.com/account/api-tokens). Tick "Dry run" to try it without uploading.
 
 <a name="support"></a>
-<img src="branding/headers/support.png" alt="Support" width="100%">
+<img src="branding/headers/support.gif" alt="Support" width="100%">
 
 Bugs, crashes and ideas go to the [issue tracker](https://github.com/ISenseHostility/WandOfVariance/issues). Please include your Minecraft version, mod loader and a log if something crashed.
 
 Wand of Variance is © 2025 ISenseHostility and released under the [MIT License](LICENSE).
 
-<img src="branding/footer.png" alt="Happy building" width="100%">
+<img src="branding/footer.gif" alt="Happy building" width="100%">
