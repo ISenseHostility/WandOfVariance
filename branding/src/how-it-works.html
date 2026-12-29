@@ -23,65 +23,81 @@
 <body>
 <div id="art"><div class="layer" id="labels"></div></div>
 <script>
-  const { C, canvas, px, rect, vGradient, glow, draw, outline, bevel, S, block, frame, scaled, ready } = PX;
+  const { C, canvas, px, rect, vGradient, glow, draw, bevel, S, block, frame, clock, part, glint, flash, lit, twinkles, show } = PX;
   const SCALE = 8, W = 200, H = 54, CARD = 40, GAP = 10, X0 = 5, Y0 = 4, CH = 34;
 
-  // A wall of 3 by 3 blocks with a dark outline.
-  const wall = (kinds) => {
+  // A wall of 3 by 3 blocks with a dark outline. `light` tells how brightly a block shines.
+  const wall = (kinds, light = () => 0) => {
     const art = canvas(26, 26), c = art.getContext('2d');
     rect(c, 0, 0, 26, 26, C.ink);
-    kinds.forEach((kind, i) => draw(c, block(kind, i * 7 + 3), 1 + (i % 3) * 8, 1 + Math.floor(i / 3) * 8));
+    kinds.forEach((kind, i) => draw(c, lit(block(kind, i * 7 + 3), light(i)), 1 + (i % 3) * 8, 1 + Math.floor(i / 3) * 8));
     return art;
   };
-  // Item slots with a block in each, like in the wand's menu.
+  // Item slots with a block in each, like in the wand's menu. They get empty, and are filled again one by one.
   const slots = (kinds) => {
     const art = canvas(34, 23), c = art.getContext('2d');
     kinds.forEach((kind, i) => {
-      const x = i < 3 ? i * 11 : 5 + (i - 3) * 11 + 1, y = i < 3 ? 0 : 11;
+      const x = i < 3 ? i * 11 : 5 + (i - 3) * 11 + 1, y = i < 3 ? 0 : 11, filled = 18 + i * 3;
       rect(c, x, y, 12, 12, C.ink);
       rect(c, x + 1, y + 1, 10, 10, C.p5);
-      draw(c, block(kind, i * 5 + 2), x + 2, y + 2);
+      if (clock.at < 13 - i || clock.at >= filled) draw(c, lit(block(kind, i * 5 + 2), flash(filled)), x + 2, y + 2);
     });
     return art;
   };
 
   const plain = Array(9).fill('bricks');
+  // The story goes from left to right: the wand lights up, a block is picked, the slots are filled, and the wall changes.
   const STEPS = [
-    { title: 'Open the wand', detail: 'Sneak + right-click', art: (c, x, y) => draw(c, S.wand(), x - 16, y - 16) },
-    { title: 'Pick a block', detail: 'This one gets replaced', art: (c, x, y) => c.drawImage(wall(plain), x - 13, y - 13) },
+    { title: 'Open the wand', detail: 'Sneak + right-click', art: (c, x, y) => {
+      draw(c, glint(S.wand({ lift: clock.at > 2 && clock.at < 15 ? 1 : 0 }), part(1, 16)), x - 16, y - 16);
+      twinkles(c, [[x + 14, y - 11, 2], [x - 9, y - 8, 1], [x + 9, y + 11, 1]], (i) => Math.sin(Math.PI * part(3 + i * 3, 12)));
+    } },
+    { title: 'Pick a block', detail: 'This one gets replaced', art: (c, x, y) => {
+      c.drawImage(wall(plain, (i) => (i === 4 ? 0.5 * flash(20, 22) : 0)), x - 13, y - 13);
+      // The cursor goes from block to block, and picks the one in the middle.
+      const at = clock.at < 8 || clock.at > 25 ? null : clock.at < 11 ? [0, 0] : clock.at < 14 ? [1, 0] : [1, 1];
+      if (at) for (let i = 0; i < 8; i++) [[i, 0], [i, 7], [0, i], [7, i]].forEach(([p, q]) => px(c, x - 12 + at[0] * 8 + p, y - 12 + at[1] * 8 + q, clock.at % 6 < 3 ? C.glow : C.glowLight));
+    } },
     { title: 'Fill the mix', detail: 'Up to 5 blocks', art: (c, x, y) => c.drawImage(slots(['bricks', 'mossy', 'cracked', 'cobble', 'andesite']), x - 17, y - 11) },
     {
       title: 'Cast!', detail: 'Right-click any wall', art: (c, x, y) => {
-        c.drawImage(wall(['mossy', 'bricks', 'andesite', 'cobble', 'cracked', 'mossy', 'andesite', 'cobble', 'bricks']), x - 13, y - 13);
-        [[-13, -10, 2], [12, -13, 1], [13, 5, 2], [-14, 9, 1], [1, 0, 3]].forEach(([dx, dy, r]) => { const s = S.twinkle(r); draw(c, s, x + dx - r, y + dy - r); });
+        const cast = (i) => 34 + Math.round(2 * Math.hypot(i % 3 - 1, Math.floor(i / 3) - 1));
+        const mix = ['mossy', 'bricks', 'andesite', 'cobble', 'cracked', 'mossy', 'andesite', 'cobble', 'bricks'];
+        c.drawImage(wall(mix.map((kind, i) => (clock.at < 14 - i || clock.at >= cast(i) ? kind : 'bricks')), (i) => flash(cast(i))), x - 13, y - 13);
+        twinkles(c, [[-13, -10, 2], [12, -13, 1], [13, 5, 2], [-14, 9, 1], [1, 0, 3]].map(([dx, dy, r]) => [x + dx, y + dy, r]),
+          (i) => (clock.at < 20 ? 1 - part(2 + i, 4) : part(i === 4 ? 32 : 37 + i, 4)));
       },
     },
   ];
 
-  const art = canvas(W, H);
-  const c = art.getContext('2d');
-  vGradient(c, 0, 0, W, H, [C.p4, C.p3, C.p3, C.p2]);
-  const inside = frame(c, W, H, 4, C.ink, null);
-  for (let x = 2; x < W - 2; x++) if (inside(x, 1)) { px(c, x, 1, C.p6); px(c, x, H - 2, C.p1); }
+  show(W, H, SCALE, (c) => {
+    vGradient(c, 0, 0, W, H, [C.p4, C.p3, C.p3, C.p2]);
+    const inside = frame(c, W, H, 4, C.ink, null);
+    for (let x = 2; x < W - 2; x++) if (inside(x, 1)) { px(c, x, 1, C.p6); px(c, x, H - 2, C.p1); }
+
+    STEPS.forEach((step, i) => {
+      const x0 = X0 + i * (CARD + GAP);
+
+      // A card with a lit top edge, glowing a little behind its picture.
+      draw(c, bevel(CARD - 2, CH - 2, () => true, { fill: C.p2, light: C.p5, dark: C.p1, outline: C.ink }), x0, Y0);
+      const cx = x0 + CARD / 2, cy = Y0 + CH / 2;
+      glow(c, cx, cy, 15, [C.p2, C.p3, C.p4], (x, y) => x > x0 + 1 && x < x0 + CARD - 2 && y > Y0 + 1 && y < Y0 + CH - 2);
+      step.art(c, cx, cy);
+
+      // Step number on a glowing tile in the corner.
+      const tile = bevel(6, 6, (x, y) => !((x === 0 || x === 5) && (y === 0 || y === 5)), { fill: C.glow, light: C.glowLight, dark: C.glowDark, outline: C.ink });
+      draw(c, tile, x0 - 2, Y0 - 2);
+
+      if (i < STEPS.length - 1) {
+        const arrow = S.next(), nudge = Math.round(Math.sin(Math.PI * part(6 + i * 11, 8)));
+        draw(c, arrow, x0 + CARD + Math.floor((GAP - arrow.w) / 2) + nudge, Y0 + Math.floor((CH - arrow.h) / 2));
+      }
+    });
+    frame(c, W, H, 4, C.ink, null);
+  }, 48);
 
   STEPS.forEach((step, i) => {
     const x0 = X0 + i * (CARD + GAP);
-
-    // A card with a lit top edge, glowing a little behind its picture.
-    draw(c, bevel(CARD - 2, CH - 2, () => true, { fill: C.p2, light: C.p5, dark: C.p1, outline: C.ink }), x0, Y0);
-    const cx = x0 + CARD / 2, cy = Y0 + CH / 2;
-    glow(c, cx, cy, 15, [C.p2, C.p3, C.p4], (x, y) => x > x0 + 1 && x < x0 + CARD - 2 && y > Y0 + 1 && y < Y0 + CH - 2);
-    step.art(c, cx, cy);
-
-    // Step number on a glowing tile in the corner.
-    const tile = bevel(6, 6, (x, y) => !((x === 0 || x === 5) && (y === 0 || y === 5)), { fill: C.glow, light: C.glowLight, dark: C.glowDark, outline: C.ink });
-    draw(c, tile, x0 - 2, Y0 - 2);
-
-    if (i < STEPS.length - 1) {
-      const arrow = S.next();
-      draw(c, arrow, x0 + CARD + Math.floor((GAP - arrow.w) / 2), Y0 + Math.floor((CH - arrow.h) / 2));
-    }
-
     const label = document.createElement('div');
     label.className = 'step';
     label.style.left = (x0 + CARD / 2) * SCALE - 192 + 'px';
@@ -94,10 +110,6 @@
     num.textContent = i + 1;
     document.getElementById('labels').append(label, num);
   });
-
-  frame(c, W, H, 4, C.ink, null);
-  document.getElementById('art').prepend(scaled(art, SCALE));
-  ready();
 </script>
 </body>
 </html>

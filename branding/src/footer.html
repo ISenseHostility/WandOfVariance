@@ -28,31 +28,34 @@
   </div>
 </div>
 <script>
-  const { C, canvas, px, vGradient, draw, outline, S, block, frame, scaled, rng, texture, ready } = PX;
+  const { C, px, vGradient, draw, outline, block, frame, rng, texture, clock, part, glint, flash, lit, twinkles, rise, show } = PX;
   const W = 200, H = 26, SCALE = 8;
 
-  texture('item/wand_of_variance').then((wand) => {
-    const art = canvas(W, H);
-    const c = art.getContext('2d');
+  texture('item/wand_of_variance').then((wand) => show(W, H, SCALE, (c) => {
     vGradient(c, 0, 0, W, H, [C.p1, C.p2, C.p3, C.p4]);
     const inside = frame(c, W, H, 3, C.ink, null);
     const inner = (x, y) => inside(x, y) && x > 0 && y > 0 && x < W - 1 && y < H - 1;
-    const rand = rng(5);
-    for (let k = 0; k < 40; k++) px(c, 2 + Math.floor(rand() * (W - 4)), 2 + Math.floor(rand() * 18), rand() < 0.6 ? C.p5 : C.p7);
+    const rand = rng(5), risen = rise(9);
+    for (let k = 0; k < 40; k++) {
+      const x = 2 + Math.floor(rand() * (W - 4)), y = 2 + Math.floor(rand() * 18) - risen(), color = rand() < 0.6 ? C.p5 : C.p7;
+      if (inner(x, y)) px(c, x, y, color);
+    }
     for (let x = 1; x < W - 1; x++) for (let y = 22; y < H - 1; y++) if (inner(x, y)) px(c, x, y, y === 22 ? C.p5 : y === 23 ? C.p2 : C.p1);
 
-    // Steps of blocks on both sides: plain on the left, mixed on the right.
-    const steps = [[2, 1], [10, 2], [18, 2], [26, 1]];
-    steps.forEach(([x, h]) => { for (let j = 0; j < h; j++) draw(c, block('bricks'), x, 14 - j * 8); });
-    [['andesite', 166, 14, 8], ['mossy', 174, 14, 3], ['cracked', 182, 14, 4], ['chiseled', 190, 14, 1], ['cobble', 174, 6, 2], ['mossy', 182, 6, 9]]
-      .forEach(([kind, x, y, seed]) => draw(c, block(kind, seed), x, y));
-    draw(c, outline(wand), 36, 5);
-    [[56, 7, 2], [61, 13, 1], [150, 6, 1], [158, 10, 2], [169, 9, 1]].forEach(([x, y, r]) => { const s = S.twinkle(r); draw(c, s, x - r, y - r); });
+    // Steps of blocks on both sides: plain on the left, mixed on the right. The wand can't leave them alone.
+    const swapped = (kind, x, y, seed, [other, from, to]) => {
+      const now = clock.at >= from && clock.at < to ? other : kind;
+      draw(c, lit(block(now, seed), flash(from, to)), x, y);
+    };
+    [[2, 14, 'andesite', 20, 41], [10, 14, 'mossy', 16, 39], [10, 6, 'chiseled', 14, 37], [18, 14, 'cobble', 12, 35], [18, 6, 'cracked', 10, 33], [26, 14, 'mossy', 8, 31]]
+      .forEach(([x, y, ...swap]) => swapped('bricks', x, y, 1 + x, swap));
+    [['andesite', 166, 14, 8, 'cobble', 12, 30], ['mossy', 174, 14, 3, 'andesite', 20, 38], ['cracked', 182, 14, 4, 'chiseled', 6, 24], ['chiseled', 190, 14, 1, 'mossy', 26, 43],
+      ['cobble', 174, 6, 2, 'cracked', 9, 34], ['mossy', 182, 6, 9, 'andesite', 16, 40]].forEach(([kind, x, y, seed, ...swap]) => swapped(kind, x, y, seed, swap));
+    draw(c, glint(outline(wand), part(2, 20)), 36, 5 + (clock.at > 5 && clock.at < 10 ? -1 : 0));
+    twinkles(c, [[56, 7, 2], [61, 13, 1], [150, 6, 1], [158, 10, 2], [169, 9, 1]]);
 
     frame(c, W, H, 3, C.ink, null);
-    document.getElementById('art').prepend(scaled(art, SCALE));
-    ready();
-  }).catch((e) => console.error(e.message));
+  }, 48)).catch((e) => console.error(e.message));
 </script>
 </body>
 </html>

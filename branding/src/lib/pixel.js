@@ -110,6 +110,11 @@
       Math.round(parseInt(hex.slice(1 + i, 3 + i), 16) * f))).toString(16).padStart(2, '0')).join('');
   }
 
+  /** Mixes `t` (0..1) of colour `b` into colour `a`. */
+  function mix(a, b, t) {
+    return '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+  }
+
   // ------------------------------------------------------------- dithering
   const BAYER4 = [
     [0, 8, 2, 10],
@@ -676,12 +681,12 @@
     '..##...',
   ], { fill: C.mist, light: C.white, dark: C.mistDark, outline: C.ink });
 
-  S.gear = (d = 13) => {
+  S.gear = (d = 13, turned = 0) => {
     const c = d / 2;
     const inside = (x, y) => {
       const dx = x + 0.5 - c, dy = y + 0.5 - c;
       const r = Math.hypot(dx, dy);
-      const a = Math.atan2(dy, dx) + Math.PI / 8;
+      const a = Math.atan2(dy, dx) + Math.PI / 8 - turned;
       const tooth = ((a / (Math.PI / 4)) % 1 + 1) % 1 < 0.5;
       if (r < d * 0.16) return false;
       return r <= d * 0.36 || (r <= d * 0.5 && tooth);
@@ -705,7 +710,7 @@
     '##########....',
   ], { fill: C.p7, light: C.p8, dark: C.p5, outline: C.ink });
 
-  S.bubble = () => {
+  S.bubble = (typed = 3) => {
     const inside = (x, y) => {
       const X = x + 0.5, Y = y + 0.5;
       const inRect = (X >= 1 && X <= 14 && Y >= 0 && Y <= 9) && !(
@@ -713,7 +718,7 @@
       const tail = Y > 9 && Y <= 12 && X >= 3 && X <= 3 + (12 - Y) * 1.4 + 0.5;
       return inRect || tail;
     };
-    const dots = [[4, 4], [5, 4], [7, 4], [8, 4], [10, 4], [11, 4], [4, 5], [5, 5], [7, 5], [8, 5], [10, 5], [11, 5]];
+    const dots = [[4, 4], [5, 4], [4, 5], [5, 5], [7, 4], [8, 4], [7, 5], [8, 5], [10, 4], [11, 4], [10, 5], [11, 5]].slice(0, typed * 4);
     return bevel(15, 12, inside, {
       fill: C.mist, light: C.white, dark: C.mistDark, outline: C.ink,
       paint: (x, y) => (dots.some(([a, b]) => a === x && b === y) ? C.p3 : null),
@@ -779,6 +784,77 @@
       }
     }
     return inside;
+  }
+
+  // ------------------------------------------------------------- movement
+  /** Where the loop is: frame `at` of `frames`. `show` sets it and everything that moves reads it. A PNG is frame 0. */
+  const clock = { at: 0, frames: 24 };
+
+  /** A sine wave from -1 to 1 that fits `times` whole periods into 24 frames. It is 0 on the first frame. */
+  function sway(times = 1) {
+    return Math.sin(2 * Math.PI * clock.at * times / 24);
+  }
+
+  /** How far (0..1) something is on its way that starts over `times` times per loop. It is `phase` on the first frame. */
+  function loop(times = 1, phase = 0) {
+    return ((clock.at * times / clock.frames + phase) % 1 + 1) % 1;
+  }
+
+  /** How far (0..1) something is that starts at frame `from` and takes `long` frames. */
+  function part(from, long) {
+    return Math.max(0, Math.min(1, (clock.at - from) / long));
+  }
+
+  /** A shine that sweeps over a sprite once per loop, from the top left. `t` is how far it is. */
+  function glint(spr, t = loop(), color = '#ffffff', keep = C.ink) {
+    const at = Math.round(t * 2.2 * (spr.w + spr.h)) - 3;
+    return { w: spr.w, h: spr.h, data: spr.data.map((row, y) => row.map((c, x) => (
+      c && c !== keep && at > 0 && x + y >= at && x + y < at + 3 ? mix(c, color, x + y === at + 1 ? 0.6 : 0.3) : c))) };
+  }
+
+  /** How bright a block is that changes at one of these frames: it lights up, and fades on the next frame. */
+  function flash(...at) {
+    return at.includes(clock.at) ? 0.55 : at.includes(clock.at - 1) ? 0.25 : 0;
+  }
+
+  /** The same sprite with `much` (0..1) of the wand's light on it. */
+  function lit(spr, much) {
+    return much ? { ...spr, data: spr.data.map((row) => row.map((c) => c && mix(c, C.glowLight, much))) } : spr;
+  }
+
+  /** Twinkles ([x, y, r] each). One after the other they shrink to a dot and grow back, or `size` (0..1) tells how big they are. */
+  function twinkles(ctx, list, size = (i) => Math.abs(Math.cos(Math.PI * part(1 + (i * 7) % (clock.frames - 12), 11)))) {
+    list.forEach(([x, y, most], i) => {
+      const k = size(i), r = Math.round(most * k);
+      if (k > 0.1) draw(ctx, S.twinkle(r), x - r, y - r);
+    });
+  }
+
+  /** Dust that rises slowly. Each speck goes back to its start at a moment of its own, so the loop has no seam. */
+  function rise(seed) {
+    const when = rng(seed);
+    return () => {
+      const turnsAt = 1 + Math.floor(when() * clock.frames);
+      return Math.round((clock.at - (clock.at >= turnsAt ? clock.frames : 0)) * (0.08 + 0.1 * when()));
+    };
+  }
+
+  /** Paints the art `scale` times as big into `into`, and lets the renderer ask for every other frame of the loop. */
+  function show(w, h, scale, paint, frames = 1, into = document.getElementById('art')) {
+    const big = canvas(w * scale, h * scale), out = big.getContext('2d');
+    out.imageSmoothingEnabled = false;
+    into.prepend(big);
+    global.FRAMES = frames;
+    global.renderFrame = (at) => {
+      clock.at = at;
+      clock.frames = frames;
+      const art = canvas(w, h);
+      paint(art.getContext('2d', { willReadFrequently: true }));
+      out.clearRect(0, 0, big.width, big.height);
+      out.drawImage(art, 0, 0, big.width, big.height);
+    };
+    global.renderFrame(0);
+    ready();
   }
 
   /**
@@ -854,7 +930,8 @@
   }
 
   global.PX = {
-    C, rng, canvas, px, rect, scaled, shade, dither, vGradient, glow, sprite, bevel, mask, draw, compose,
-    outline, shaded, spriteCanvas, texture, textures, S, block, mixed, heights, grain, frame, icon, ready, param,
+    C, rng, canvas, px, rect, scaled, shade, mix, dither, vGradient, glow, sprite, bevel, mask, draw, compose,
+    outline, shaded, spriteCanvas, texture, textures, S, block, mixed, heights, grain, frame, icon,
+    clock, sway, loop, part, glint, flash, lit, twinkles, rise, show, ready, param,
   };
 })(window);

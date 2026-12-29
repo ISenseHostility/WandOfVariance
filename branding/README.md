@@ -1,26 +1,29 @@
-<img src="logo.png" alt="Wand of Variance" width="520">
+<img src="logo.gif" alt="Wand of Variance" width="520">
 
 # Branding
 
 The logo, banners, diagrams, section headers and badges for Wand of Variance.
 They are all drawn in code, from the HTML pages in [`src/`](src), and rendered
-to PNG with Chromium, so they stay crisp and can be re-rendered when something
-changes.
+to GIF and PNG with Chromium, so they stay crisp and can be re-rendered when
+something changes.
 
 ## Assets
 
 | File | Size | Used for |
 | --- | --- | --- |
-| [`icon.png`](icon.png) | 512 × 512 | Project avatar on CurseForge |
-| [`icon.gif`](icon.gif) | 512 × 512 | The same icon, animated. Its first frame is `icon.png` |
-| [`logo.png`](logo.png) | 1298 × 300 | Icon and wordmark, transparent background |
-| [`banner.png`](banner.png) | 1600 × 512 | Hero banner at the top of the README and the CurseForge page |
-| [`how-it-works.png`](how-it-works.png) | 1600 × 432 | The four steps from opening the wand to casting it |
-| [`recipe.png`](recipe.png) | 1120 × 528 | The crafting recipe |
-| [`footer.png`](footer.png) | 1600 × 208 | Closing banner |
+| [`icon.gif`](icon.gif) | 512 × 512 | Project avatar on CurseForge |
+| [`logo.gif`](logo.gif) | 1298 × 300 | Icon and wordmark, transparent background |
+| [`banner.gif`](banner.gif) | 1600 × 512 | Hero banner at the top of the README and the CurseForge page |
+| [`how-it-works.gif`](how-it-works.gif) | 1600 × 432 | The four steps from opening the wand to casting it |
+| [`recipe.gif`](recipe.gif) | 1120 × 528 | The crafting recipe |
+| [`footer.gif`](footer.gif) | 1600 × 208 | Closing banner |
 | [`headers/`](headers) | 1600 × 160 | Section headers |
 | [`badges/`](badges) | 80 px high | Download, loader, LTS version, license and dependency badges. Show them at `height="40"` |
 | [`../common/src/main/resources/wandofvariance.png`](../common/src/main/resources/wandofvariance.png) | 256 × 256 | The in-game mod icon (mod list, Mod Menu) |
+
+Every GIF has a PNG of the same name next to it: its first frame, for places that
+don't show GIFs. Don't delete those, because older versions of the CurseForge
+page load them.
 
 The full-width images share the same width, so they line up when shown at 100%.
 The badges are rendered at twice their display size so they stay sharp on
@@ -43,6 +46,7 @@ npm install
 npx playwright install chromium
 npm run render              # everything
 npm run render -- headers/  # only outputs whose path contains "headers/"
+npm run render -- .gif      # only what moves
 ```
 
 [`render.js`](render.js) lists every output: to add a section header or a badge,
@@ -61,6 +65,19 @@ version line, change `versions` in the `lts-versions` badge.
 | [`src/header.html`](src/header.html) | Section headers, `?title=…&icon=…` |
 | [`src/badge.html`](src/badge.html) | Badges, `?kind=platform\|loader\|requires\|lts\|license` |
 | [`src/footer.html`](src/footer.html) | The footer |
+
+## Movement
+
+A page that moves hands its drawing to `show` in [`src/lib/pixel.js`](src/lib/pixel.js),
+which draws one frame at a time. `clock` holds the current frame, and everything
+that moves reads it, mostly through `sway`, `part`, `flash` and `twinkles`. A
+frame takes 80 ms.
+
+- The first frame has to be the picture without any movement, because it's also
+  the PNG.
+- Use a multiple of 24 frames, so that everything is back in its place at the end
+  of the loop.
+- To add movement to a page, list it with `moving` in [`render.js`](render.js).
 
 ## Palette
 
