@@ -1,5 +1,5 @@
-**The wand now works on things that hang on a wall.** Turn wall torches into soul torches or oak signs into spruce ones, and they stay on the wall, facing the same way. This goes for torches, banners, heads and signs without text, hanging signs too. The wand used to take them off the wall, or say that the mix doesn't fit.
+**The wand now respects claims and colonies.** It used to change blocks without telling other mods, so you could cast into someone else's MineColonies colony or land claim, even from 100 blocks away. Now it asks them about the blocks it replaces, the same way as when you break one by hand, and they can refuse.
 
-- **No more free water:** sea pickles and coral placed by the wand on dry land no longer bring water with them. Water that's already around a block stays there if the new block can be in water, like when you replace seagrass with slabs.
-- **Filled cauldrons, composters, beehives and respawn anchors** stay as they are. The water, compost, honey or glowstone in them used to be lost.
-- **Pale moss carpet** that grows up a wall no longer gives you an extra one (Minecraft 26.1 and newer).
+- **Next to a claim,** the wand still changes your own blocks and leaves the protected ones. When a block is refused, the rest of that chunk stays as it is too.
+- **Aiming at a protected block** changes nothing, and the wand tells you that you can't build there.
+- **Refused blocks cost nothing.** You keep the blocks of your mix.
