@@ -97,8 +97,8 @@ A radius of 20 is already almost 69,000 blocks per cast, so go easy on big numbe
 <img src="branding/headers/compatibility.gif" alt="Compatibility" width="100%">
 
 - **Blocks from other mods** work, both as the block to replace and in the mix.
-- **Blocks with a direction or shape:** stairs, slabs, logs, walls and the like keep the direction and shape of the block they replace, as long as the new block has it too. Replacing a double slab with other slabs costs two and gives two back.
-- **Blocks the wand leaves alone:** doors, beds, tall plants, and blocks that hold something, like a filled chest or a sign with text. That way nothing gets lost.
+- **Blocks with a direction or shape:** stairs, slabs, logs, walls and the like keep the direction and shape of the block they replace, as long as the new block has it too. Replacing a double slab with other slabs costs two and gives two back. Torches, signs, banners and heads that hang on a wall stay there when you replace them with others.
+- **Blocks the wand leaves alone:** doors, beds, tall plants, and blocks that hold something, like a filled chest, a cauldron with water or a sign with text. That way nothing gets lost.
 - **Protected areas:** the wand follows adventure mode, spawn protection and the world border. It changes blocks directly though, so claim and protection mods may not stop it. Keep that in mind on public servers.
 
 Found a mod that doesn't get along? Please [open an issue](https://github.com/ISenseHostility/WandOfVariance/issues).
