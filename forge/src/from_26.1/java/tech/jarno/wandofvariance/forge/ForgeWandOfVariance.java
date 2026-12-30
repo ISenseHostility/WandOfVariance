@@ -17,7 +17,7 @@ public class ForgeWandOfVariance {
     public ForgeWandOfVariance(FMLJavaModLoadingContext loadingContext) {
         ForgeLoadContext context = new ForgeLoadContext(loadingContext.getModBusGroup());
 
-        Balm.initializeMod(WandOfVariance.MOD_ID, context, new WandOfVariance());
+        Balm.initializeMod(WandOfVariance.MOD_ID, context, new WandOfVariance(new ForgeBlockProtection()));
         if (FMLEnvironment.dist.isClient()) {
             ForgeWandOfVarianceClient.initialize(context);
         }

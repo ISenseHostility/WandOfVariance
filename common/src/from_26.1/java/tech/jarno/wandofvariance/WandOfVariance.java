@@ -6,6 +6,7 @@ import net.blay09.mods.balm.platform.module.BalmModule;
 import net.blay09.mods.balm.world.inventory.BalmMenuTypeRegistrar;
 import net.blay09.mods.balm.world.item.BalmItemRegistrar;
 import net.minecraft.resources.Identifier;
+import tech.jarno.wandofvariance.item.BlockProtection;
 import tech.jarno.wandofvariance.item.ModItems;
 import tech.jarno.wandofvariance.menu.ModMenus;
 
@@ -14,12 +15,22 @@ public class WandOfVariance implements BalmModule {
 
     public static final String MOD_ID = "wandofvariance";
 
+    private static BlockProtection blockProtection;
+
+    public WandOfVariance(BlockProtection blockProtection) {
+        WandOfVariance.blockProtection = blockProtection;
+    }
+
     public static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 
     public static WandOfVarianceConfig config() {
         return Balm.config().getActiveConfig(WandOfVarianceConfig.class);
+    }
+
+    public static BlockProtection blockProtection() {
+        return blockProtection;
     }
 
     @Override

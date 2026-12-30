@@ -21,6 +21,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -39,6 +40,7 @@ import tech.jarno.wandofvariance.menu.WandOfVarianceMenu;
 import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Uses the wand on a real server and checks what happens. servertest.py adds this class to a copy of the mod, so it is
@@ -47,7 +49,7 @@ import java.util.Map;
 public final class SelfTest {
 
     /** How many checks there are, so that one that silently stops running counts as a failure. Raise it with every new check. */
-    private static final int CHECKS = 65;
+    private static final int CHECKS = 76;
 
     private static final BlockPos TOP = new BlockPos(0, 186, 0);
     /** Blocks in range of a cast at TOP with the default radius of 5: 11 x 11 wide, and the 6 layers that aren't air. */
@@ -57,6 +59,28 @@ public final class SelfTest {
     private static final int PICKUP = 0, QUICK_MOVE = 1, PICKUP_ALL = 6;
 
     private static int passed, failed;
+
+    // StandInClaims registers these with the events of the loader, like a claim mod would
+    static boolean asksToPlace;
+    private static Predicate<BlockPos> canBreak = pos -> true, canPlace = pos -> true;
+    private static int breaksAsked, placesAsked, refusals;
+    private static boolean askedRight;
+
+    static boolean askedToBreak(Level level, BlockPos pos, BlockState state) {
+        breaksAsked++;
+        askedRight &= state == level.getBlockState(pos) && state.getBlock() == Blocks.STONE;
+        boolean allowed = canBreak.test(pos);
+        if (!allowed) refusals++;
+        return allowed;
+    }
+
+    static boolean askedToPlace(Level level, BlockPos pos, BlockState state) {
+        placesAsked++;
+        askedRight &= state.getBlock() == Blocks.COBBLESTONE;
+        boolean allowed = canPlace.test(pos);
+        if (!allowed) refusals++;
+        return allowed;
+    }
 
     private static void check(String what, boolean ok, Object found) {
         if (ok) passed++; else failed++;
@@ -103,6 +127,7 @@ public final class SelfTest {
         testCasting(level, player);
         testShapes(level, player);
         testLeftAlone(level, player);
+        testProtection(level, player);
         for (InteractionHand hand : InteractionHand.values()) {
             testMenu(player, hand);
         }
@@ -369,6 +394,93 @@ public final class SelfTest {
         boolean outside = level.getBlockState(TOP.offset(4, 0, 0)).getBlock() == Blocks.COBBLESTONE;
         check("nothing changes where players can't build", changed > 0 && !outside, changed + " replaced");
         player.setItemInHand(main, ItemStack.EMPTY);
+    }
+
+    /** Claim and colony mods can refuse a block, like when the player breaks or places it by hand. */
+    private static void testProtection(ServerLevel level, ServerPlayer player) throws Exception {
+        Class.forName("tech.jarno.wandofvariance.item.StandInClaims").getMethod("register").invoke(null);
+        InteractionHand main = InteractionHand.MAIN_HAND;
+        BlockPos pos = TOP.above();
+        player.setGameMode(GameType.CREATIVE);
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE));
+
+        InteractionResult result = castWithClaims(level, player, any -> true, any -> true);
+        check("asks other mods about every block", result == InteractionResult.SUCCESS && breaksAsked == IN_RANGE
+                && placesAsked == (asksToPlace ? IN_RANGE : 0) && askedRight, breaksAsked + " to break, " + placesAsked + " to place");
+        check("replaces everything when they allow it", blocks(level, true).equals(Map.of(Blocks.COBBLESTONE, IN_RANGE)), blocks(level, true));
+
+        result = castWithClaims(level, player, any -> false, any -> true);
+        check("changes nothing when the block it's aimed at is protected", result == InteractionResult.FAIL
+                && blocks(level, true).equals(Map.of(Blocks.STONE, IN_RANGE)), result + ", " + blocks(level, true));
+        check("asks only once then", breaksAsked == 1 && placesAsked == 0, breaksAsked);
+
+        // A cast at TOP reaches four chunks. The two in the west are protected
+        result = castWithClaims(level, player, at -> at.getX() >= 0, any -> true);
+        check("leaves protected chunks alone", result == InteractionResult.SUCCESS && onlyEastReplaced(level), blocks(level, true));
+        check("asks once for every protected chunk", refusals == 2, refusals);
+
+        // Mods can allow breaking but not placing. The wand must not take or give anything then
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE));
+        for (int slot = 9; slot < 24; slot++) {
+            player.getInventory().setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        Predicate<BlockPos> east = at -> at.getX() >= 0;
+        result = castWithClaims(level, player, asksToPlace ? any -> true : east, east);
+        int replaced = blocks(level, true).getOrDefault(Blocks.COBBLESTONE, 0);
+        check("leaves blocks that can't be placed alone", result == InteractionResult.SUCCESS && refusals == 2 && onlyEastReplaced(level),
+                result + ", " + blocks(level, true));
+        check("refused blocks cost nothing", replaced == 6 * 11 * 6 && owned(player, Items.COBBLESTONE) == 15 * 64 - replaced
+                && owned(player, Items.STONE) == replaced, owned(player, Items.COBBLESTONE) + " left, " + owned(player, Items.STONE) + " back");
+
+        // A torch on the side of the block only falls off when the block is really replaced
+        BlockState torch = Blocks.WALL_TORCH.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST);
+        for (boolean allowed : new boolean[]{false, true}) {
+            canBreak = any -> allowed || asksToPlace;
+            canPlace = any -> allowed;
+            buildStone(level);
+            level.setBlock(pos, Blocks.BARREL.defaultBlockState(), 2);
+            level.setBlock(pos.east(), torch, 2);
+            player.getInventory().clearContent();
+            player.setItemInHand(main, wand(Items.BARREL, Items.OAK_FENCE));
+            player.getInventory().setItem(10, new ItemStack(Items.OAK_FENCE));
+            cast(level, player, main);
+            BlockState found = level.getBlockState(pos), beside = level.getBlockState(pos.east());
+            if (allowed) {
+                check("blocks around it notice the new one", found.getBlock() == Blocks.OAK_FENCE && level.getBlockEntity(pos) == null
+                        && beside.isAir() && owned(player, Items.BARREL) == 1, found + " next to " + beside);
+            } else {
+                check("a refused block is as it was", found == Blocks.BARREL.defaultBlockState() && level.getBlockEntity(pos) instanceof Container
+                        && beside == torch && owned(player, Items.OAK_FENCE) == 1 && owned(player, Items.BARREL) == 0, found + " next to " + beside);
+            }
+        }
+
+        // Some mods break the block themselves when they're asked, like the ones that mine a whole vein
+        canBreak = at -> level.setBlock(at, Blocks.AIR.defaultBlockState(), 2);
+        BlockState found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.ANDESITE, 1);
+        check("no free block when another mod breaks it", found.isAir() && owned(player, Items.ANDESITE) == 1
+                && owned(player, Items.COBBLESTONE) == 0, found + ", " + owned(player, Items.COBBLESTONE) + " back");
+
+        canBreak = canPlace = any -> true;
+        player.setItemInHand(main, ItemStack.EMPTY);
+    }
+
+    private static InteractionResult castWithClaims(ServerLevel level, ServerPlayer player, Predicate<BlockPos> breaking, Predicate<BlockPos> placing) {
+        buildStone(level);
+        canBreak = breaking;
+        canPlace = placing;
+        breaksAsked = placesAsked = refusals = 0;
+        askedRight = true;
+        return cast(level, player, InteractionHand.MAIN_HAND);
+    }
+
+    /** Whether everything in range is replaced, except in the chunks in the west. */
+    private static boolean onlyEastReplaced(ServerLevel level) {
+        for (BlockPos pos : BlockPos.betweenClosed(TOP.offset(-5, -5, -5), TOP.offset(5, 0, 5))) {
+            if (level.getBlockState(pos).getBlock() != (pos.getX() < 0 ? Blocks.STONE : Blocks.COBBLESTONE)) return false;
+        }
+        return true;
     }
 
     private static String signData(ServerLevel level, BlockPos pos) {

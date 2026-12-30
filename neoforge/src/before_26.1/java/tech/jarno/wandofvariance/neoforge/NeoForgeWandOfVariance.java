@@ -13,7 +13,7 @@ import tech.jarno.wandofvariance.item.ModItems;
 public class NeoForgeWandOfVariance {
 
     public NeoForgeWandOfVariance(IEventBus modEventBus) {
-        Balm.initializeMod(WandOfVariance.MOD_ID, new NeoForgeLoadContext(modEventBus), new WandOfVariance());
+        Balm.initializeMod(WandOfVariance.MOD_ID, new NeoForgeLoadContext(modEventBus), new WandOfVariance(new NeoForgeBlockProtection()));
         modEventBus.addListener(NeoForgeWandOfVariance::onBuildCreativeModeTabContents);
     }
 

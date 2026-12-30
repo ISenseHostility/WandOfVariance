@@ -12,7 +12,7 @@ public class FabricWandOfVariance implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        Balm.initializeMod(WandOfVariance.MOD_ID, FabricLoadContext.INSTANCE, new WandOfVariance());
+        Balm.initializeMod(WandOfVariance.MOD_ID, FabricLoadContext.INSTANCE, new WandOfVariance(new FabricBlockProtection()));
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(output -> output.accept(ModItems.wandOfVariance));
     }
 }

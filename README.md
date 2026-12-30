@@ -99,7 +99,7 @@ A radius of 20 is already almost 69,000 blocks per cast, so go easy on big numbe
 - **Blocks from other mods** work, both as the block to replace and in the mix.
 - **Blocks with a direction or shape:** stairs, slabs, logs, walls and the like keep the direction and shape of the block they replace, as long as the new block has it too. Replacing a double slab with other slabs costs two and gives two back. Torches, signs, banners and heads that hang on a wall stay there when you replace them with others.
 - **Blocks the wand leaves alone:** doors, beds, tall plants, and blocks that hold something, like a filled chest, a cauldron with water or a sign with text. That way nothing gets lost.
-- **Protected areas:** the wand follows adventure mode, spawn protection and the world border. It changes blocks directly though, so claim and protection mods may not stop it. Keep that in mind on public servers.
+- **Protected areas:** the wand follows adventure mode, spawn protection, the world border, and mods that protect claims and colonies, like MineColonies, Flan and Open Parties and Claims. When one of them refuses a block, the wand leaves the rest of that chunk alone too.
 
 Found a mod that doesn't get along? Please [open an issue](https://github.com/ISenseHostility/WandOfVariance/issues).
 
@@ -114,6 +114,9 @@ None of the blocks in your mix can stay where they would go, like a torch in the
 
 **It stopped halfway. Why?**<br>
 In survival, the wand stops as soon as it picks a block that isn't in your inventory. Get more of it and cast again: the blocks that are already mixed stay as they are.
+
+**It says "You can't build here" or "Some blocks here are protected". Why?**<br>
+Those blocks are in a claim, a colony or another place where you can't build. Ask the owner for permission to break and place blocks there.
 
 **Can I undo a cast?**<br>
 No, so try a new mix on a small piece first. You can always set the wand to replace a block from your mix.

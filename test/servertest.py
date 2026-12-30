@@ -122,8 +122,8 @@ def write_server_settings(folder):
 
 # ---------------------------------------------------------------------------------------------------------------- Code
 
-def copy_mod(target):
-    """Copies the mod and adds the self-test to the copy. Keeps the copy's build caches, so the next run is faster."""
+def copy_mod(target, selftest=True):
+    """Copies the mod and can add the self-test to the copy. Keeps the copy's build caches, so the next run is faster."""
     copy = WORK / target / 'mod'
     skip = {'.git', '.gradle', '.idea', 'build', 'runs', 'branding', 'test'}
     for source in ROOT.iterdir():
@@ -140,10 +140,19 @@ def copy_mod(target):
                     shutil.rmtree(child) if child.is_dir() else child.unlink()
         shutil.copytree(source, old, ignore=lambda _, names: skip & set(names), dirs_exist_ok=True)
 
-    # Start the self-test once the server runs
+    if not selftest:
+        return copy
+
     common = copy / 'common' / 'src'
     shutil.copy2(SELFTEST / 'SelfTest.java', common / 'main' / PACKAGE)
     shutil.copy2(SELFTEST / 'StandInPlayer.java', common / 'from_1.21' / PACKAGE)
+    # Every loader has its own, in folders for the versions like the ones of the mod: forge/from_26.1 goes in forge/src/from_26.1
+    for claims in SELFTEST.glob('*/*/StandInClaims.java'):
+        folder = copy / claims.parent.parent.name / 'src' / claims.parent.name / PACKAGE
+        folder.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(claims, folder)
+
+    # Start the self-test once the server runs
     hooks = {
         'before_26.1': ('items.registerItem(', 'net.blay09.mods.balm.api.Balm.getEvents().onEvent('
                         'net.blay09.mods.balm.api.event.server.ServerStartedEvent.class, e -> SelfTest.run(e.getServer()));'),
@@ -275,20 +284,14 @@ def renamed(target, loader):
 def test_jar(target, loader):
     properties = read_properties(ROOT / 'versions' / f'{target}.properties')
     minecraft, balm = properties['minecraft_version'], properties['balm_version']
-    copy = copy_mod(target)
+    # The released jar, so without the self-test
+    copy = copy_mod(target, selftest=False)
     folder = WORK / target / f'{loader}-jar'
     log, build_log = folder / 'test.log', folder / 'build.log'
     for old in ('mods', 'world', 'config'):
         shutil.rmtree(folder / old, ignore_errors=True)
     (folder / 'mods').mkdir(parents=True)
 
-    # The released jar, so built from the mod itself and not from the copy with the self-test
-    for path in ('main', 'from_1.21'):
-        for name in ('SelfTest.java', 'StandInPlayer.java'):
-            (copy / 'common' / 'src' / path / PACKAGE / name).unlink(missing_ok=True)
-    for path in ('before_26.1', 'from_26.1'):
-        source = Path('common') / 'src' / path / PACKAGE / 'ModItems.java'
-        shutil.copy2(ROOT / source, copy / source)
     shutil.rmtree(copy / loader / 'build' / 'libs', ignore_errors=True)
     with open(build_log, 'wb') as out:
         if subprocess.run(['./gradlew', f':{loader}:build', f'-Pmc={target}', '--console=plain', '--no-daemon'], cwd=copy,
