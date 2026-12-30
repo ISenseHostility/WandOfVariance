@@ -78,7 +78,7 @@ public final class BlockMixer {
                 continue;
             }
             BlockState old = level.getBlockState(pos);
-            BlockState fitting = BlockSwap.fit(level, pos, old, replacement.getBlock());
+            BlockState fitting = BlockSwap.fit(level, pos, old, replacement);
             if (fitting == null) {
                 continue;
             }

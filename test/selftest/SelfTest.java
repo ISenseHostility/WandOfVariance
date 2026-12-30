@@ -47,7 +47,7 @@ import java.util.Map;
 public final class SelfTest {
 
     /** How many checks there are, so that one that silently stops running counts as a failure. Raise it with every new check. */
-    private static final int CHECKS = 53;
+    private static final int CHECKS = 65;
 
     private static final BlockPos TOP = new BlockPos(0, 186, 0);
     /** Blocks in range of a cast at TOP with the default radius of 5: 11 x 11 wide, and the 6 layers that aren't air. */
@@ -246,6 +246,25 @@ public final class SelfTest {
         found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.OAK_LEAVES, 1);
         check("leaves don't decay", found.getBlock() == Blocks.OAK_LEAVES && found.getValue(BlockStateProperties.PERSISTENT), found);
 
+        // Sea pickles and coral are normally in water, but the wand must not bring any along
+        found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.SEA_PICKLE, 1);
+        check("sea pickle on land brings no water", found.getBlock() == Blocks.SEA_PICKLE && found.getFluidState().isEmpty(), found);
+        found = swapOne(level, player, Blocks.SEAGRASS.defaultBlockState(), Items.SEAGRASS, Items.COBBLESTONE_SLAB, 1);
+        check("water around seagrass stays", found.getBlock() == Blocks.COBBLESTONE_SLAB
+                && found.getValue(BlockStateProperties.WATERLOGGED), found);
+
+        // On the side of a block of stone. Hanging signs are turned a quarter from the rest
+        String[][] onWall = {{"wall_torch", "soul_wall_torch"}, {"oak_wall_sign", "spruce_wall_sign"}, {"white_wall_banner", "red_wall_banner"},
+                {"skeleton_wall_skull", "zombie_wall_head"}, {"oak_wall_hanging_sign", "spruce_wall_hanging_sign"}};
+        for (String[] pair : onWall) {
+            Block from = block(pair[0]), to = block(pair[1]);
+            BlockState hanging = from.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING,
+                    pair[0].contains("hanging") ? Direction.NORTH : Direction.EAST);
+            found = swapOne(level, player, hanging, from.asItem(), to.asItem(), 1, pos.west());
+            check("stays on the wall: " + pair[0], found == to.withPropertiesOf(hanging) && owned(player, from.asItem()) == 1
+                    && owned(player, to.asItem()) == 0, found);
+        }
+
         // A torch can't float: air below pos
         level.setBlock(pos.below(), Blocks.AIR.defaultBlockState(), 2);
         level.setBlock(pos, Blocks.COBBLESTONE.defaultBlockState(), 2);
@@ -295,6 +314,29 @@ public final class SelfTest {
 
         BlockState found = swapOne(level, player, Blocks.CAKE.defaultBlockState().setValue(BlockStateProperties.BITES, 6), Items.CAKE, Items.COBBLESTONE, 1);
         check("no whole cake for an eaten one", found.getBlock() == Blocks.CAKE && owned(player, Items.CAKE) == 0, found);
+
+        BlockState[] filled = {
+                Blocks.WATER_CAULDRON.defaultBlockState(),
+                Blocks.COMPOSTER.defaultBlockState().setValue(BlockStateProperties.LEVEL_COMPOSTER, 8),
+                Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(BlockStateProperties.RESPAWN_ANCHOR_CHARGES, 4),
+                Blocks.BEEHIVE.defaultBlockState().setValue(BlockStateProperties.LEVEL_HONEY, 5)
+        };
+        for (BlockState full : filled) {
+            Item item = full.getBlock().asItem();
+            found = swapOne(level, player, full, item, Items.COBBLESTONE, 1);
+            check("stays when it's filled: " + item, found == full && owned(player, item) == 0, found);
+        }
+
+        // One pale moss carpet can grow up a wall and be two blocks. Minecraft 1.20.1 and 1.21.1 don't have it
+        Block carpet = block("pale_moss_carpet");
+        if (carpet == null) {
+            check("no free pale moss carpet", true, "not in this version");
+        } else {
+            BlockState upper = carpet.defaultBlockState().setValue(BlockStateProperties.BOTTOM, false);
+            found = swapOne(level, player, upper, carpet.asItem(), Items.COBBLESTONE, 1);
+            check("no free pale moss carpet", found == upper && owned(player, carpet.asItem()) == 0,
+                    found + ", " + owned(player, carpet.asItem()) + " back");
+        }
 
         found = swapOne(level, player, Blocks.BARREL.defaultBlockState(), Items.BARREL, Items.COBBLESTONE, 1);
         check("empty barrel is replaced", found.getBlock() == Blocks.COBBLESTONE && owned(player, Items.BARREL) == 1, found);
@@ -478,6 +520,12 @@ public final class SelfTest {
             }
         }
         return counts;
+    }
+
+    /** Null if this version doesn't have it. Not every block has the same field in Blocks on every version. */
+    private static Block block(String name) {
+        return BuiltInRegistries.BLOCK.stream()
+                .filter(block -> BuiltInRegistries.BLOCK.getKey(block).toString().equals("minecraft:" + name)).findFirst().orElse(null);
     }
 
     private static ItemStack newWand() {
