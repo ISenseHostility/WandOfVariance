@@ -25,6 +25,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityTicker;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -49,7 +51,7 @@ import java.util.function.Predicate;
 public final class SelfTest {
 
     /** How many checks there are, so that one that silently stops running counts as a failure. Raise it with every new check. */
-    private static final int CHECKS = 76;
+    private static final int CHECKS = 95;
 
     private static final BlockPos TOP = new BlockPos(0, 186, 0);
     /** Blocks in range of a cast at TOP with the default radius of 5: 11 x 11 wide, and the 6 layers that aren't air. */
@@ -127,6 +129,7 @@ public final class SelfTest {
         testCasting(level, player);
         testShapes(level, player);
         testLeftAlone(level, player);
+        testEmptied(level, player);
         testProtection(level, player);
         for (InteractionHand hand : InteractionHand.values()) {
             testMenu(player, hand);
@@ -208,6 +211,25 @@ public final class SelfTest {
                 dropped + " dropped, " + owned(player, Items.STONE) + " kept");
         player.setItemInHand(off, ItemStack.EMPTY);
 
+        // Blocks in the off hand count too, after the ones in the inventory
+        buildStone(level);
+        player.getInventory().clearContent();
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE));
+        player.getInventory().setItem(10, new ItemStack(Items.COBBLESTONE, 10));
+        player.setItemInHand(off, new ItemStack(Items.COBBLESTONE, 30));
+        cast(level, player, main);
+        replaced = blocks(level, true).getOrDefault(Blocks.COBBLESTONE, 0);
+        check("blocks in the off hand are used", replaced == 40 && owned(player, Items.STONE) == 40 && owned(player, Items.COBBLESTONE) == 0
+                && player.getItemInHand(off).isEmpty(), replaced + " replaced, " + owned(player, Items.STONE) + " stone back");
+        buildStone(level);
+        player.getInventory().clearContent();
+        player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE));
+        player.setItemInHand(off, new ItemStack(Items.ANDESITE, 30));
+        cast(level, player, main);
+        check("other blocks in the off hand are left alone", player.getItemInHand(off).getCount() == 30
+                && blocks(level, true).equals(Map.of(Blocks.STONE, IN_RANGE)), player.getItemInHand(off));
+        player.setItemInHand(off, ItemStack.EMPTY);
+
         // Casts that can't work
         lookDown(player, false);
         player.setItemInHand(main, wand(Items.STONE, Items.COBBLESTONE));
@@ -258,6 +280,25 @@ public final class SelfTest {
         found = swapOne(level, player, candles, Items.CANDLE, Items.SEA_PICKLE, 1);
         check("three candles give three back", found.getBlock() == Blocks.SEA_PICKLE && owned(player, Items.CANDLE) == 3
                 && owned(player, Items.SEA_PICKLE) == 0, found + ", " + owned(player, Items.CANDLE) + " back");
+
+        // These can't all face the same ways: barrels and observers can face up and down too, and hoppers down but not up
+        BlockState barrel = Blocks.BARREL.defaultBlockState();
+        found = swapOne(level, player, barrel.setValue(BlockStateProperties.FACING, Direction.EAST), Items.BARREL, Items.FURNACE, 1);
+        check("furnace faces the same way as the barrel", found.getBlock() == Blocks.FURNACE
+                && found.getValue(BlockStateProperties.HORIZONTAL_FACING) == Direction.EAST, found);
+        found = swapOne(level, player, Blocks.FURNACE.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.WEST),
+                Items.FURNACE, Items.OBSERVER, 1);
+        check("observer faces the same way as the furnace", found.getBlock() == Blocks.OBSERVER
+                && found.getValue(BlockStateProperties.FACING) == Direction.WEST, found);
+        found = swapOne(level, player, barrel.setValue(BlockStateProperties.FACING, Direction.UP), Items.BARREL, Items.FURNACE, 1);
+        check("furnace can't face up", found == Blocks.FURNACE.defaultBlockState(), found);
+        found = swapOne(level, player, barrel.setValue(BlockStateProperties.FACING, Direction.SOUTH), Items.BARREL, Items.HOPPER, 1);
+        check("hopper faces the same way as the barrel", found.getBlock() == Blocks.HOPPER
+                && found.getValue(BlockStateProperties.FACING_HOPPER) == Direction.SOUTH, found);
+        // There's nothing behind it, so it can only stand on the floor
+        found = swapOne(level, player, Blocks.FURNACE.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.EAST),
+                Items.FURNACE, Items.AMETHYST_CLUSTER, 1);
+        check("block that can't face that way still fits", found == Blocks.AMETHYST_CLUSTER.defaultBlockState(), found);
 
         // Next to a block of stone, which they have to connect to
         found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.OAK_FENCE, 1, pos.east());
@@ -394,6 +435,93 @@ public final class SelfTest {
         boolean outside = level.getBlockState(TOP.offset(4, 0, 0)).getBlock() == Blocks.COBBLESTONE;
         check("nothing changes where players can't build", changed > 0 && !outside, changed + " replaced");
         player.setItemInHand(main, ItemStack.EMPTY);
+    }
+
+    /** Blocks that were used remember that, but the wand replaces them when there's nothing in them any more. */
+    private static void testEmptied(ServerLevel level, ServerPlayer player) {
+        player.setGameMode(GameType.SURVIVAL);
+        BlockPos pos = TOP.above();
+
+        castAtUsed(level, player, "hopper", Blocks.HOPPER, true, () -> tick(level, pos, 5));
+        castAtUsed(level, player, "hopper with an item", Blocks.HOPPER, false, () -> {
+            tick(level, pos, 5);
+            container(level, pos).setItem(0, new ItemStack(Items.DIAMOND));
+        });
+
+        // A stick doesn't burn long enough to smelt it, so there's no experience in the furnace either
+        castAtUsed(level, player, "furnace that has burned out", Blocks.FURNACE, true, () -> {
+            container(level, pos).setItem(0, new ItemStack(Items.RAW_IRON));
+            container(level, pos).setItem(1, new ItemStack(Items.STICK));
+            tick(level, pos, 400);
+            container(level, pos).setItem(0, ItemStack.EMPTY);
+        });
+        castAtUsed(level, player, "furnace that still burns", Blocks.FURNACE, false, () -> {
+            container(level, pos).setItem(0, new ItemStack(Items.RAW_IRON));
+            container(level, pos).setItem(1, new ItemStack(Items.COAL));
+            tick(level, pos, 20);
+            container(level, pos).setItem(0, ItemStack.EMPTY);
+        });
+        castAtUsed(level, player, "furnace with experience", Blocks.FURNACE, false, () -> {
+            container(level, pos).setItem(0, new ItemStack(Items.RAW_IRON));
+            for (int stick = 0; stick < 2; stick++) {
+                container(level, pos).setItem(1, new ItemStack(Items.STICK));
+                tick(level, pos, 100);
+            }
+            tick(level, pos, 10);
+            container(level, pos).setItem(2, ItemStack.EMPTY);
+        });
+
+        castAtUsed(level, player, "brewing stand", Blocks.BREWING_STAND, true, () -> data(level, pos, "{total_brew_time:400,total_fuel:20}"));
+        castAtUsed(level, player, "brewing stand with fuel", Blocks.BREWING_STAND, false, () -> data(level, pos, "{Fuel:5b}"));
+        castAtUsed(level, player, "campfire", Blocks.CAMPFIRE, true, () -> data(level, pos, "{CookingTimes:[I;600,0,0,0],CookingTotalTimes:[I;600,0,0,0]}"));
+        castAtUsed(level, player, "comparator", Blocks.COMPARATOR, true, () -> data(level, pos, "{OutputSignal:7}"));
+        castAtUsed(level, player, "chiseled bookshelf", Blocks.CHISELED_BOOKSHELF, true, () -> {
+            container(level, pos).setItem(2, new ItemStack(Items.BOOK));
+            container(level, pos).removeItem(2, 1);
+        });
+        castAtUsed(level, player, "chiseled bookshelf with a book", Blocks.CHISELED_BOOKSHELF, false,
+                () -> container(level, pos).setItem(2, new ItemStack(Items.BOOK)));
+        castAtUsed(level, player, "jukebox", Blocks.JUKEBOX, true, () -> {
+            container(level, pos).setItem(0, new ItemStack(Items.MUSIC_DISC_13));
+            tick(level, pos, 50);
+            container(level, pos).removeItem(0, 1);
+        });
+    }
+
+    private static void castAtUsed(ServerLevel level, ServerPlayer player, String what, Block block, boolean empty, Runnable use) {
+        BlockPos pos = TOP.above();
+        buildStone(level);
+        level.setBlock(pos, block.defaultBlockState(), 2);
+        use.run();
+        BlockState used = level.getBlockState(pos);
+        player.getInventory().clearContent();
+        player.setItemInHand(InteractionHand.MAIN_HAND, wand(block.asItem(), Items.COBBLESTONE));
+        player.getInventory().setItem(10, new ItemStack(Items.COBBLESTONE));
+        cast(level, player, InteractionHand.MAIN_HAND);
+        BlockState found = level.getBlockState(pos);
+        check((empty ? "replaces a used but empty " : "leaves alone a ") + what, used.getBlock() == block
+                && found == (empty ? Blocks.COBBLESTONE.defaultBlockState() : used) && owned(player, block.asItem()) == (empty ? 1 : 0), found);
+    }
+
+    private static Container container(ServerLevel level, BlockPos pos) {
+        return (Container) level.getBlockEntity(pos);
+    }
+
+    /** Lets the block at this spot do what it does every tick. */
+    @SuppressWarnings("unchecked")
+    private static void tick(ServerLevel level, BlockPos pos, int times) {
+        for (int i = 0; i < times; i++) {
+            BlockEntity blockEntity = level.getBlockEntity(pos);
+            BlockState state = level.getBlockState(pos);
+            BlockEntityTicker<BlockEntity> ticker = state.getTicker(level, (BlockEntityType<BlockEntity>) blockEntity.getType());
+            if (ticker != null) ticker.tick(level, pos, state, blockEntity);
+        }
+    }
+
+    private static void data(ServerLevel level, BlockPos pos, String data) {
+        MinecraftServer server = level.getServer();
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                "data merge block " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + data);
     }
 
     /** Claim and colony mods can refuse a block, like when the player breaks or places it by hand. */

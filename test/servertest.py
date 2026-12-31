@@ -147,10 +147,10 @@ def copy_mod(target, selftest=True):
     shutil.copy2(SELFTEST / 'SelfTest.java', common / 'main' / PACKAGE)
     shutil.copy2(SELFTEST / 'StandInPlayer.java', common / 'from_1.21' / PACKAGE)
     # Every loader has its own, in folders for the versions like the ones of the mod: forge/from_26.1 goes in forge/src/from_26.1
-    for claims in SELFTEST.glob('*/*/StandInClaims.java'):
-        folder = copy / claims.parent.parent.name / 'src' / claims.parent.name / PACKAGE
+    for extra in SELFTEST.glob('*/*/*.java'):
+        folder = copy / extra.parent.parent.name / 'src' / extra.parent.name / PACKAGE
         folder.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(claims, folder)
+        shutil.copy2(extra, folder)
 
     # Start the self-test once the server runs
     hooks = {

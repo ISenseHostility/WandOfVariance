@@ -149,7 +149,7 @@ public final class BlockMixer {
     private static boolean takeFromInventory(Player player, Item item, int count) {
         Inventory inventory = player.getInventory();
         for (int taken = 0; taken < count; taken++) {
-            int slot = inventory.findSlotMatchingItem(new ItemStack(item));
+            int slot = findSlot(inventory, new ItemStack(item));
             if (slot == -1) {
                 if (taken > 0) {
                     PlayerCompat.giveOrDrop(player, new ItemStack(item, taken));
@@ -159,6 +159,15 @@ public final class BlockMixer {
             inventory.getItem(slot).shrink(1);
         }
         return true;
+    }
+
+    /** The game itself doesn't look in the off hand. */
+    private static int findSlot(Inventory inventory, ItemStack wanted) {
+        int slot = inventory.findSlotMatchingItem(wanted);
+        if (slot == -1 && ItemStack.matches(inventory.getItem(Inventory.SLOT_OFFHAND).copyWithCount(1), wanted)) {
+            return Inventory.SLOT_OFFHAND;
+        }
+        return slot;
     }
 
     private static void notify(Player player, String message) {

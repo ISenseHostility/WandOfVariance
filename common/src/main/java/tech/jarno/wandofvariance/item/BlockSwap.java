@@ -3,6 +3,7 @@ package tech.jarno.wandofvariance.item;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -34,6 +35,19 @@ final class BlockSwap {
     private static final List<IntegerProperty> FILL_LEVELS = List.of(BlockStateProperties.LEVEL_COMPOSTER,
             BlockStateProperties.LEVEL_HONEY, BlockStateProperties.RESPAWN_ANCHOR_CHARGES);
 
+    /**
+     * What blocks remember after they've been used, even when nothing is in them any more. The names are different on some
+     * versions. Fuel, experience and the like aren't in here, because the player would lose those.
+     */
+    private static final List<String> LEFTOVERS = List.of(
+            "TransferCooldown", // hoppers, which have this as soon as they're placed
+            "CookTimeTotal", "cooking_total_time", "lit_total_time", // furnaces
+            "total_brew_time", "total_fuel", "speed_multiplier", // brewing stands, and furnaces too
+            "CookingTimes", "CookingTotalTimes", // campfires
+            "last_interacted_slot", // chiseled bookshelves
+            "IsPlaying", "RecordStartTick", "TickCount", // jukeboxes
+            "OutputSignal"); // comparators
+
     private BlockSwap() {
     }
 
@@ -52,6 +66,13 @@ final class BlockSwap {
     /** The new block with the direction and shape of the old one, or null if it can't stay there. */
     static BlockState fit(Level level, BlockPos pos, BlockState old, BlockItem replacement) {
         BlockState state = blockFor(old, replacement).withPropertiesOf(old);
+        BlockState turned = turnLike(old, state);
+        BlockState fitting = fit(level, pos, old, turned);
+        // Some blocks can only stay there in their normal direction, like an amethyst cluster on the floor
+        return fitting == null && turned != state ? fit(level, pos, old, state) : fitting;
+    }
+
+    private static BlockState fit(Level level, BlockPos pos, BlockState old, BlockState state) {
         if (isHalf(state)) {
             return null;
         }
@@ -66,6 +87,25 @@ final class BlockSwap {
         // Connects fences, walls and the like to the blocks around them
         state = Block.updateFromNeighbourShapes(state, level, pos);
         return !state.isAir() && state.canSurvive(level, pos) ? state : null;
+    }
+
+    /**
+     * Points the new block where the old one does, if it can. Minecraft only copies a direction between blocks that can face
+     * the same ways, so not from a barrel, which can also face up and down, to a furnace.
+     */
+    private static BlockState turnLike(BlockState old, BlockState state) {
+        Property<Direction> from = facing(old), to = facing(state);
+        return from != null && to != null && to.getPossibleValues().contains(old.getValue(from)) ? state.setValue(to, old.getValue(from)) : state;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Property<Direction> facing(BlockState state) {
+        for (Property<?> property : state.getProperties()) {
+            if (property.getName().equals("facing") && property.getValueClass() == Direction.class) {
+                return (Property<Direction>) property;
+            }
+        }
+        return null;
     }
 
     /** Torches, signs, banners and the like have another block for on a wall. A block on a wall is replaced by one that hangs there too. */
@@ -128,6 +168,12 @@ final class BlockSwap {
             return false;
         }
         BlockEntity empty = block.newBlockEntity(pos, state);
-        return empty == null || !BlockEntityCompat.save(blockEntity, level).equals(BlockEntityCompat.save(empty, level));
+        return empty == null || !contents(blockEntity, level).equals(contents(empty, level));
+    }
+
+    private static CompoundTag contents(BlockEntity blockEntity, Level level) {
+        CompoundTag tag = BlockEntityCompat.save(blockEntity, level);
+        LEFTOVERS.forEach(tag::remove);
+        return tag;
     }
 }
