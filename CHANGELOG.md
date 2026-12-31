@@ -1,5 +1,4 @@
-**The wand now respects claims and colonies.** It used to change blocks without telling other mods, so you could cast into someone else's MineColonies colony or land claim, even from 100 blocks away. Now it asks them about the blocks it replaces, the same way as when you break one by hand, and they can refuse.
+**The wand now replaces hoppers, used furnaces and other blocks that only looked full.** They remember a few things after you've used them, so the wand thought there was something in them and left them alone, even when they were empty. This goes for hoppers, furnaces, smokers, blast furnaces, campfires, chiseled bookshelves and comparators, for brewing stands on Minecraft 26.3 and newer, and for jukeboxes on 1.20.1. When there are still items, fuel or experience in them, they stay as they are.
 
-- **Next to a claim,** the wand still changes your own blocks and leaves the protected ones. When a block is refused, the rest of that chunk stays as it is too.
-- **Aiming at a protected block** changes nothing, and the wand tells you that you can't build there.
-- **Refused blocks cost nothing.** You keep the blocks of your mix.
+- **More blocks keep their direction:** replace barrels with furnaces, or furnaces with observers, and the new ones face the same way. They used to turn to their normal direction, because not all of these blocks can face up and down.
+- **Blocks in your off hand count too.** In survival, the wand uses the ones in your inventory first, and then the ones in your other hand.
