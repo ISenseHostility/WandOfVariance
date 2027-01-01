@@ -10,13 +10,16 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
+import net.minecraft.world.level.block.BasePressurePlateBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.WallHangingSignBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.Half;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.block.state.properties.SlabType;
@@ -34,6 +37,9 @@ final class BlockSwap {
 
     private static final List<IntegerProperty> FILL_LEVELS = List.of(BlockStateProperties.LEVEL_COMPOSTER,
             BlockStateProperties.LEVEL_HONEY, BlockStateProperties.RESPAWN_ANCHOR_CHARGES);
+
+    /** What happens to a block after it's placed, when it's used or gets redstone power. */
+    private static final List<Property<?>> SWITCHED = List.of(BlockStateProperties.LIT, BlockStateProperties.POWERED, BlockStateProperties.POWER);
 
     /**
      * What blocks remember after they've been used, even when nothing is in them any more. The names are different on some
@@ -65,7 +71,7 @@ final class BlockSwap {
 
     /** The new block with the direction and shape of the old one, or null if it can't stay there. */
     static BlockState fit(Level level, BlockPos pos, BlockState old, BlockItem replacement) {
-        BlockState state = blockFor(old, replacement).withPropertiesOf(old);
+        BlockState state = halfLike(old, switchedLike(old, blockFor(old, replacement).withPropertiesOf(old)));
         BlockState turned = turnLike(old, state);
         BlockState fitting = fit(level, pos, old, turned);
         // Some blocks can only stay there in their normal direction, like an amethyst cluster on the floor
@@ -82,11 +88,49 @@ final class BlockSwap {
         }
         if (state.hasProperty(BlockStateProperties.WATERLOGGED)) {
             // Sea pickles and coral come with water, which must only be there if it already was
-            state = state.setValue(BlockStateProperties.WATERLOGGED, old.getFluidState().getType() == Fluids.WATER);
+            boolean water = old.getFluidState().getType() == Fluids.WATER;
+            state = state.setValue(BlockStateProperties.WATERLOGGED, water);
+            if (water && state.hasProperty(BlockStateProperties.LIT)) {
+                // Campfires don't burn in water
+                state = state.setValue(BlockStateProperties.LIT, false);
+            }
         }
         // Connects fences, walls and the like to the blocks around them
         state = Block.updateFromNeighbourShapes(state, level, pos);
         return !state.isAir() && state.canSurvive(level, pos) ? state : null;
+    }
+
+    /**
+     * Only blocks of the same kind stay lit or powered, like candles and trapdoors. Others would stay that way forever, such
+     * as a furnace that replaces a campfire, and so would buttons and pressure plates that were pressed.
+     */
+    private static BlockState switchedLike(BlockState old, BlockState state) {
+        Block from = old.getBlock(), to = state.getBlock();
+        boolean sameKind = from.getClass().isInstance(to) || to.getClass().isInstance(from);
+        if (sameKind && !(to instanceof ButtonBlock) && !(to instanceof BasePressurePlateBlock)) {
+            return state;
+        }
+        for (Property<?> property : SWITCHED) {
+            state = reset(state, property);
+        }
+        return state;
+    }
+
+    private static <T extends Comparable<T>> BlockState reset(BlockState state, Property<T> property) {
+        return state.hasProperty(property) ? state.setValue(property, state.getBlock().defaultBlockState().getValue(property)) : state;
+    }
+
+    /** Keeps upper slabs, stairs and trapdoors up. Minecraft has another property for slabs than for the other two. */
+    private static BlockState halfLike(BlockState old, BlockState state) {
+        if (old.hasProperty(BlockStateProperties.HALF) && old.getValue(BlockStateProperties.HALF) == Half.TOP
+                && state.hasProperty(BlockStateProperties.SLAB_TYPE)) {
+            return state.setValue(BlockStateProperties.SLAB_TYPE, SlabType.TOP);
+        }
+        if (old.hasProperty(BlockStateProperties.SLAB_TYPE) && old.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.TOP
+                && state.hasProperty(BlockStateProperties.HALF)) {
+            return state.setValue(BlockStateProperties.HALF, Half.TOP);
+        }
+        return state;
     }
 
     /**

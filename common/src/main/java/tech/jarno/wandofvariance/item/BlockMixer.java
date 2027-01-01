@@ -11,6 +11,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.SolidBucketItem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -70,6 +71,8 @@ public final class BlockMixer {
             return InteractionResult.FAIL;
         }
 
+        // Like by hand, powder snow takes an empty bucket to pick up, and leaves one when it's placed
+        boolean fillsBucket = toReplace instanceof SolidBucketItem;
         BlockProtection protection = WandOfVariance.blockProtection();
         // Claims and colonies mostly cover whole chunks, so after one refusal the wand leaves the rest of that chunk alone.
         // Asking about every block could mean a thousand refusals, and MineColonies makes players float after ten of them.
@@ -98,13 +101,25 @@ public final class BlockMixer {
                     continue;
                 }
                 int cost = BlockSwap.itemCount(fitting);
-                if (!player.isCreative() && !takeFromInventory(player, replacement, cost)) {
-                    notify(player, "no_replacer_blocks_left");
-                    return InteractionResult.FAIL;
+                if (!player.isCreative()) {
+                    if (fillsBucket && !takeFromInventory(player, Items.BUCKET, 1)) {
+                        notify(player, "no_buckets_left");
+                        return InteractionResult.FAIL;
+                    }
+                    if (!takeFromInventory(player, replacement, cost)) {
+                        if (fillsBucket) {
+                            PlayerCompat.giveOrDrop(player, new ItemStack(Items.BUCKET));
+                        }
+                        notify(player, "no_replacer_blocks_left");
+                        return InteractionResult.FAIL;
+                    }
                 }
                 allowed = protection.place(level, player, pos, fitting);
                 if (!player.isCreative()) {
                     PlayerCompat.giveOrDrop(player, allowed ? new ItemStack(toReplace, BlockSwap.itemCount(old)) : new ItemStack(replacement, cost));
+                    if (allowed ? replacement instanceof SolidBucketItem : fillsBucket) {
+                        PlayerCompat.giveOrDrop(player, new ItemStack(Items.BUCKET));
+                    }
                 }
             }
             if (allowed) {

@@ -12,5 +12,6 @@
   "notification.wandofvariance.cannot_build": "You can't build here",
   "notification.wandofvariance.partly_protected": "Some blocks here are protected",
   "notification.wandofvariance.not_enough_replacer_blocks": "Not enough replacer blocks left",
-  "notification.wandofvariance.no_replacer_blocks_left": "No replacer blocks left"
+  "notification.wandofvariance.no_replacer_blocks_left": "No replacer blocks left",
+  "notification.wandofvariance.no_buckets_left": "No empty buckets left"
 }

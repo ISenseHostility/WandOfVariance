@@ -28,6 +28,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -51,7 +52,7 @@ import java.util.function.Predicate;
 public final class SelfTest {
 
     /** How many checks there are, so that one that silently stops running counts as a failure. Raise it with every new check. */
-    private static final int CHECKS = 95;
+    private static final int CHECKS = 112;
 
     private static final BlockPos TOP = new BlockPos(0, 186, 0);
     /** Blocks in range of a cast at TOP with the default radius of 5: 11 x 11 wide, and the 6 layers that aren't air. */
@@ -128,6 +129,8 @@ public final class SelfTest {
         testItem(level, player);
         testCasting(level, player);
         testShapes(level, player);
+        testSwitchedOn(level, player);
+        testBuckets(level, player);
         testLeftAlone(level, player);
         testEmptied(level, player);
         testProtection(level, player);
@@ -276,6 +279,18 @@ public final class SelfTest {
         check("double slab gives two slabs back", found.getBlock() == Blocks.ANDESITE && owned(player, Items.COBBLESTONE_SLAB) == 2,
                 owned(player, Items.COBBLESTONE_SLAB) + " back");
 
+        // Stairs and trapdoors have another word for their upper half than slabs
+        BlockState upperSlab = slab.setValue(BlockStateProperties.SLAB_TYPE, SlabType.TOP);
+        found = swapOne(level, player, upperSlab, Items.COBBLESTONE_SLAB, Items.STONE_BRICK_STAIRS, 1);
+        check("stairs are upside down like the upper slab", found.getBlock() == Blocks.STONE_BRICK_STAIRS
+                && found.getValue(BlockStateProperties.HALF) == Half.TOP, found);
+        found = swapOne(level, player, stairs, Items.STONE_BRICK_STAIRS, Items.COBBLESTONE_SLAB, 1);
+        check("slab is as high as the upside down stairs", found == upperSlab && owned(player, Items.STONE_BRICK_STAIRS) == 1, found);
+        found = swapOne(level, player, stairs.setValue(BlockStateProperties.HALF, Half.BOTTOM), Items.STONE_BRICK_STAIRS, Items.COBBLESTONE_SLAB, 1);
+        check("slab is as low as the normal stairs", found == Blocks.COBBLESTONE_SLAB.defaultBlockState(), found);
+        found = swapOne(level, player, slab, Items.COBBLESTONE_SLAB, Items.STONE_BRICK_STAIRS, 1);
+        check("stairs for a double slab are the normal way up", found == Blocks.STONE_BRICK_STAIRS.defaultBlockState(), found);
+
         BlockState candles = Blocks.CANDLE.defaultBlockState().setValue(BlockStateProperties.CANDLES, 3);
         found = swapOne(level, player, candles, Items.CANDLE, Items.SEA_PICKLE, 1);
         check("three candles give three back", found.getBlock() == Blocks.SEA_PICKLE && owned(player, Items.CANDLE) == 3
@@ -339,6 +354,74 @@ public final class SelfTest {
         InteractionResult result = cast(level, player, InteractionHand.MAIN_HAND);
         check("block that can't stay there isn't placed", result == InteractionResult.FAIL
                 && level.getBlockState(pos).getBlock() == Blocks.COBBLESTONE && owned(player, Items.TORCH) == 1, level.getBlockState(pos));
+    }
+
+    /** New blocks aren't pressed or lit because of the old one, unless they're the same kind of block. */
+    private static void testSwitchedOn(ServerLevel level, ServerPlayer player) {
+        player.setGameMode(GameType.SURVIVAL);
+        BlockState lever = Blocks.LEVER.defaultBlockState().setValue(BlockStateProperties.ATTACH_FACE, AttachFace.FLOOR);
+        BlockState found = swapOne(level, player, lever.setValue(BlockStateProperties.POWERED, true), Items.LEVER, Items.STONE_BUTTON, 1);
+        check("button isn't pressed like the lever", found.getBlock() == Blocks.STONE_BUTTON && !found.getValue(BlockStateProperties.POWERED)
+                && found.getValue(BlockStateProperties.ATTACH_FACE) == AttachFace.FLOOR, found);
+        found = swapOne(level, player, Blocks.STONE_PRESSURE_PLATE.defaultBlockState().setValue(BlockStateProperties.POWERED, true),
+                Items.STONE_PRESSURE_PLATE, Items.OAK_PRESSURE_PLATE, 1);
+        check("pressure plate isn't pressed", found == Blocks.OAK_PRESSURE_PLATE.defaultBlockState(), found);
+        found = swapOne(level, player, Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE.defaultBlockState().setValue(BlockStateProperties.POWER, 3),
+                Items.LIGHT_WEIGHTED_PRESSURE_PLATE, Items.HEAVY_WEIGHTED_PRESSURE_PLATE, 1);
+        check("weighted pressure plate isn't pressed", found == Blocks.HEAVY_WEIGHTED_PRESSURE_PLATE.defaultBlockState(), found);
+
+        BlockState campfire = Blocks.CAMPFIRE.defaultBlockState();
+        found = swapOne(level, player, campfire, Items.CAMPFIRE, Items.FURNACE, 1);
+        check("furnace doesn't burn like the campfire", found.getBlock() == Blocks.FURNACE && !found.getValue(BlockStateProperties.LIT), found);
+        found = swapOne(level, player, Blocks.FURNACE.defaultBlockState(), Items.FURNACE, Items.CAMPFIRE, 1);
+        check("campfire burns", found.getBlock() == Blocks.CAMPFIRE && found.getValue(BlockStateProperties.LIT), found);
+        found = swapOne(level, player, Blocks.SEAGRASS.defaultBlockState(), Items.SEAGRASS, Items.CAMPFIRE, 1);
+        check("campfire doesn't burn in water", found.getBlock() == Blocks.CAMPFIRE && found.getValue(BlockStateProperties.WATERLOGGED)
+                && !found.getValue(BlockStateProperties.LIT), found);
+        found = swapOne(level, player, campfire.setValue(BlockStateProperties.LIT, false), Items.CAMPFIRE, Items.SOUL_CAMPFIRE, 1);
+        check("campfire that's out stays out", found.getBlock() == Blocks.SOUL_CAMPFIRE && !found.getValue(BlockStateProperties.LIT), found);
+        BlockState candle = Blocks.CANDLE.defaultBlockState().setValue(BlockStateProperties.LIT, true);
+        Block white = block("white_candle");
+        found = swapOne(level, player, candle, Items.CANDLE, white.asItem(), 1);
+        check("lit candle stays lit", found == white.withPropertiesOf(candle), found);
+    }
+
+    /** Powder snow is the only block that comes in a bucket. */
+    private static void testBuckets(ServerLevel level, ServerPlayer player) {
+        InteractionHand main = InteractionHand.MAIN_HAND;
+        BlockPos pos = TOP.above();
+        player.setGameMode(GameType.SURVIVAL);
+
+        BlockState found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.POWDER_SNOW_BUCKET, 1);
+        check("placing powder snow gives the bucket back", found.getBlock() == Blocks.POWDER_SNOW && owned(player, Items.BUCKET) == 1
+                && owned(player, Items.POWDER_SNOW_BUCKET) == 0 && owned(player, Items.COBBLESTONE) == 1, found + ", " + owned(player, Items.BUCKET) + " buckets");
+
+        found = swapOne(level, player, Blocks.POWDER_SNOW.defaultBlockState(), Items.POWDER_SNOW_BUCKET, Items.COBBLESTONE, 1);
+        check("no free bucket for powder snow", found.getBlock() == Blocks.POWDER_SNOW && owned(player, Items.POWDER_SNOW_BUCKET) == 0
+                && owned(player, Items.COBBLESTONE) == 1, found + ", " + owned(player, Items.POWDER_SNOW_BUCKET) + " buckets");
+
+        // Two powder snow, but blocks or buckets for only one of them
+        int[][] had = {{2, 1}, {1, 2}};
+        for (int[] items : had) {
+            buildStone(level);
+            level.setBlock(pos, Blocks.POWDER_SNOW.defaultBlockState(), 2);
+            level.setBlock(pos.east(), Blocks.POWDER_SNOW.defaultBlockState(), 2);
+            player.getInventory().clearContent();
+            player.setItemInHand(main, wand(Items.POWDER_SNOW_BUCKET, Items.COBBLESTONE));
+            player.getInventory().setItem(10, new ItemStack(Items.COBBLESTONE, items[0]));
+            player.getInventory().setItem(11, new ItemStack(Items.BUCKET, items[1]));
+            InteractionResult result = cast(level, player, main);
+            boolean first = level.getBlockState(pos).getBlock() == Blocks.COBBLESTONE, second = level.getBlockState(pos.east()).getBlock() == Blocks.COBBLESTONE;
+            check("powder snow fills a bucket: " + items[0] + " blocks, " + items[1] + " buckets", result == InteractionResult.FAIL && first != second
+                    && owned(player, Items.COBBLESTONE) == items[0] - 1 && owned(player, Items.BUCKET) == items[1] - 1
+                    && owned(player, Items.POWDER_SNOW_BUCKET) == 1, result + ", " + owned(player, Items.COBBLESTONE) + " blocks and "
+                    + owned(player, Items.BUCKET) + " buckets left");
+        }
+
+        player.setGameMode(GameType.CREATIVE);
+        found = swapOne(level, player, Blocks.POWDER_SNOW.defaultBlockState(), Items.POWDER_SNOW_BUCKET, Items.COBBLESTONE, 1);
+        check("creative needs no bucket", found.getBlock() == Blocks.COBBLESTONE && owned(player, Items.POWDER_SNOW_BUCKET) == 0, found);
+        player.setGameMode(GameType.SURVIVAL);
     }
 
     /** Blocks the wand must not touch, because that would create or destroy something, or because the player can't build there. */
