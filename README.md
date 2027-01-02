@@ -29,7 +29,7 @@ A big wall of one block looks flat. Mixing in other blocks by hand looks great, 
 - **🪜 Same shape:** stairs, slabs, logs and walls keep their direction and shape.
 - **🏰 Big areas at once:** a cast covers 11 × 11 × 11 blocks, from up to 100 blocks away. Both are in the [config](#configuration).
 - **⚖️ Fair in survival:** every block comes from your inventory, and you get the old one back. In creative it's free.
-- **🧰 Set up once:** each wand remembers its own mix, so you can keep one per palette.
+- **🧰 Set up once:** each wand remembers its own mix, so you can keep one per palette. Point at a wand in your inventory to see its blocks.
 
 <a name="how-it-works"></a>
 <img src="branding/headers/how-it-works.gif" alt="How it works" width="100%">
@@ -43,7 +43,7 @@ A big wall of one block looks flat. Mixing in other blocks by hand looks great, 
 
 **Want to keep some of the original?** Add the block you're replacing to the mix as well. Those blocks stay where they are and don't cost anything.
 
-**In survival** you need the blocks of your mix in your inventory or your other hand. For each block the wand places, you get the replaced one back (or it drops at your feet when you're full). The wand stops when it picks a block you've run out of. Replacing powder snow also takes an empty bucket for each one.
+**In survival** you need the blocks of your mix in your inventory or your other hand. For each block the wand places, you get the replaced one back (or it drops at your feet when you're full). The wand stops when it picks a block you've run out of, and tells you which one. Replacing powder snow also takes an empty bucket for each one.
 
 <a name="recipe"></a>
 <img src="branding/headers/recipe.gif" alt="Recipe" width="100%">
@@ -98,6 +98,7 @@ A radius of 20 is already almost 69,000 blocks per cast, so go easy on big numbe
 
 - **Blocks from other mods** work, both as the block to replace and in the mix.
 - **Blocks with a direction or shape:** stairs, slabs, logs, walls and the like keep the direction and shape of the block they replace, as long as the new block has it too. That also works between different kinds of blocks, like from barrels to furnaces, and upside-down stairs and upper slabs stay in the upper half when you replace one with the other. Replacing a double slab with other slabs costs two and gives two back. Torches, signs, banners and heads that hang on a wall stay there when you replace them with others.
+- **Redstone:** lamps, trapdoors, fence gates, repeaters and comparators turn on when the wand places them next to power, like when you place them by hand.
 - **Blocks the wand leaves alone:** doors, beds, tall plants, and blocks that hold something, like a filled chest, a furnace with fuel or experience, a cauldron with water or a sign with text. That way nothing gets lost. Empty ones are replaced.
 - **Protected areas:** the wand follows adventure mode, spawn protection, the world border, and mods that protect claims and colonies, like MineColonies, Flan and Open Parties and Claims. When one of them refuses a block, the wand leaves the rest of that chunk alone too.
 
@@ -112,8 +113,8 @@ None of the blocks around the spot you aim at is the one in the wand's first slo
 **It says "The mix doesn't fit here". Why?**<br>
 None of the blocks in your mix can stay where they would go, like a torch in the air, or they're doors, beds or tall plants, which the wand doesn't place.
 
-**It stopped halfway. Why?**<br>
-In survival, the wand stops as soon as it picks a block that isn't in your inventory or your other hand. Get more of it and cast again: the blocks that are already mixed stay as they are.
+**It says "Not enough ... left" and stopped halfway. Why?**<br>
+In survival, the wand stops as soon as it picks a block that isn't in your inventory or your other hand. Get more of the block it names and cast again: the blocks that are already mixed stay as they are.
 
 **It says "No empty buckets left". Why?**<br>
 You're replacing powder snow, and it only comes along in a bucket. Put one empty bucket in your inventory for every block of powder snow. When powder snow is in your mix, you get the empty buckets back.

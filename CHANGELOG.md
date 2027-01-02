@@ -1,5 +1,4 @@
-**Powder snow is fair now.** In survival, the wand needs an empty bucket for every block of powder snow it replaces, the same as when you scoop it up by hand, and you get a powder snow bucket back. It used to give you the bucket for free. With powder snow in your mix, you now keep the empty buckets, which used to disappear.
+**See what's in your wand without opening it.** Point at a wand in your inventory, and it tells you which block it replaces and which blocks it mixes in. That makes it easy to pick the right one when you keep a wand per palette. A block that's in the mix more than once shows how many times, like "x2".
 
-- **Slabs and stairs stay at the same height:** replace upside-down stairs with slabs and you get upper slabs. Replace upper slabs with stairs and they're upside down. They used to end up in the lower half.
-- **No more stuck buttons and pressure plates:** when you replaced a lever that was on, or a button or pressure plate that was pressed, the new button or pressure plate could stay pressed forever.
-- **Fire and light make sense again:** a furnace that replaces a lit campfire no longer glows without fuel, a campfire that replaces a furnace burns, and campfires placed in water are out. Lit candles still stay lit when you replace them with other candles.
+- **Redstone works right away:** redstone lamps next to power light up when the wand places them, trapdoors and fence gates open, and repeaters and comparators turn on. They used to stay off until something next to them changed.
+- **The wand says which block ran out:** in survival, you now read "Not enough Mossy Stone Bricks left" instead of "No replacer blocks left".
