@@ -254,6 +254,9 @@ def test_client(target, loader):
             text = log.read_text(encoding='utf-8', errors='replace')
             shots = re.findall(r'\[SELFTEST\] SCREENSHOT ([a-z-]+)', text)
             for name in shots[taken:]:
+                if name == 'tooltip':
+                    # Over the wand, in the first slot of the hotbar
+                    subprocess.run(['xdotool', 'mousemove', '423', '525'], env=env, check=True)
                 time.sleep(1)
                 subprocess.run(['import', '-window', 'root', str(out / f'{name}.png')], env=env, check=True)
             taken = len(shots)
@@ -271,6 +274,8 @@ def test_client(target, loader):
     text = check_log(log, r'\[SELFTEST\] CLIENT DONE')
     if "ok   client shows the wand's blocks" not in text or 'client cast: Success' not in text and 'client cast: SUCCESS' not in text:
         raise Failure("the menu didn't open, or the wand didn't cast")
+    if 'ok   client says which block ran out' not in text:
+        raise Failure("the wand didn't say which block ran out")
     return f'{taken} screenshots in {out.relative_to(ROOT)}, look at them'
 
 

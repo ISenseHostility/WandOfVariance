@@ -4,6 +4,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -20,6 +22,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -40,8 +43,12 @@ import tech.jarno.wandofvariance.compat.BlockEntityCompat;
 import tech.jarno.wandofvariance.menu.ModMenus;
 import tech.jarno.wandofvariance.menu.WandOfVarianceMenu;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
@@ -52,7 +59,7 @@ import java.util.function.Predicate;
 public final class SelfTest {
 
     /** How many checks there are, so that one that silently stops running counts as a failure. Raise it with every new check. */
-    private static final int CHECKS = 112;
+    private static final int CHECKS = 120;
 
     private static final BlockPos TOP = new BlockPos(0, 186, 0);
     /** Blocks in range of a cast at TOP with the default radius of 5: 11 x 11 wide, and the 6 layers that aren't air. */
@@ -139,7 +146,7 @@ public final class SelfTest {
         }
     }
 
-    private static void testItem(ServerLevel level, ServerPlayer player) {
+    private static void testItem(ServerLevel level, ServerPlayer player) throws Exception {
         check("default config", WandOfVariance.config().wandRange == 100 && WandOfVariance.config().wandRadius == 5,
                 WandOfVariance.config().wandRange + ", " + WandOfVariance.config().wandRadius);
         String id = String.valueOf(BuiltInRegistries.ITEM.getKey(newWand().getItem()));
@@ -159,6 +166,43 @@ public final class SelfTest {
         table.getSlot(8).set(new ItemStack(Items.STICK));
         ItemStack crafted = table.getSlot(0).getItem();
         check("recipe", crafted.getItem() == newWand().getItem() && crafted.getCount() == 1, crafted);
+
+        // The whole tooltip, so this also fails when Minecraft adds its own list of the blocks
+        String how = "tooltip.wandofvariance.press";
+        List<String> lines = tooltip(newWand(), player);
+        check("tooltip of a new wand", lines.equals(List.of(how)), lines);
+        lines = tooltip(wand(Items.STONE, Items.COBBLESTONE, Items.ANDESITE, Items.COBBLESTONE, Items.STICK), player);
+        check("tooltip shows the mix", lines.equals(List.of(how, "tooltip.wandofvariance.replaces Stone", "tooltip.wandofvariance.mix",
+                "tooltip.wandofvariance.mix_blocks Cobblestone 2", "tooltip.wandofvariance.mix_block Andesite")), lines);
+    }
+
+    /** The lines below the name, as their key in the language file and what's filled in. Servers don't have the mod's texts on every loader. */
+    private static List<String> tooltip(ItemStack stack, Player player) throws Exception {
+        for (Method method : ItemStack.class.getMethods()) {
+            Class<?>[] types = method.getParameterTypes();
+            int count = types.length;
+            if (method.getReturnType() != List.class || count < 2 || types[count - 2] != Player.class || types[count - 1] != TooltipFlag.class) {
+                continue;
+            }
+            // Minecraft 1.21 and newer want to know more about the world first
+            Object lines = count == 2 ? method.invoke(stack, player, TooltipFlag.NORMAL)
+                    : method.invoke(stack, types[0].getField("EMPTY").get(null), player, TooltipFlag.NORMAL);
+            List<String> found = new ArrayList<>();
+            for (Object line : ((List<?>) lines).subList(1, ((List<?>) lines).size())) {
+                StringBuilder text = new StringBuilder();
+                if (((Component) line).getContents() instanceof TranslatableContents contents) {
+                    text.append(contents.getKey());
+                    for (Object filledIn : contents.getArgs()) {
+                        text.append(' ').append(filledIn instanceof Component name ? name.getString() : filledIn);
+                    }
+                } else {
+                    text.append(((Component) line).getString());
+                }
+                found.add(text.toString());
+            }
+            return found;
+        }
+        throw new IllegalStateException("Items have no tooltip");
     }
 
     private static void testCasting(ServerLevel level, ServerPlayer player) {
@@ -384,6 +428,33 @@ public final class SelfTest {
         Block white = block("white_candle");
         found = swapOne(level, player, candle, Items.CANDLE, white.asItem(), 1);
         check("lit candle stays lit", found == white.withPropertiesOf(candle), found);
+
+        // Next to a block of redstone, which has to turn them on like when they're placed by hand
+        found = swapPowered(level, player, Items.REDSTONE_LAMP);
+        check("lamp next to power is lit", found.getBlock() == Blocks.REDSTONE_LAMP && found.getValue(BlockStateProperties.LIT), found);
+        found = swapPowered(level, player, Items.IRON_TRAPDOOR);
+        check("trapdoor next to power is open", found.getBlock() == Blocks.IRON_TRAPDOOR && found.getValue(BlockStateProperties.OPEN), found);
+        found = swapPowered(level, player, Items.OAK_FENCE_GATE);
+        check("fence gate next to power is open", found.getBlock() == Blocks.OAK_FENCE_GATE && found.getValue(BlockStateProperties.OPEN), found);
+        // These two turn on a moment later
+        for (Block diode : new Block[]{Blocks.REPEATER, Blocks.COMPARATOR}) {
+            found = swapPowered(level, player, diode.asItem());
+            check("turns on next to power: " + diode, found.getBlock() == diode && level.getBlockTicks().hasScheduledTick(TOP.above(), diode), found);
+        }
+        found = swapOne(level, player, Blocks.COBBLESTONE.defaultBlockState(), Items.COBBLESTONE, Items.REDSTONE_LAMP, 1);
+        check("lamp without power is dark", found == Blocks.REDSTONE_LAMP.defaultBlockState(), found);
+    }
+
+    /** Replaces a block that has a block of redstone north of it, which is where repeaters get their power by default. */
+    private static BlockState swapPowered(ServerLevel level, ServerPlayer player, Item with) {
+        buildStone(level);
+        level.setBlock(TOP.above().north(), Blocks.REDSTONE_BLOCK.defaultBlockState(), 2);
+        level.setBlock(TOP.above(), Blocks.COBBLESTONE.defaultBlockState(), 2);
+        player.getInventory().clearContent();
+        player.setItemInHand(InteractionHand.MAIN_HAND, wand(Items.COBBLESTONE, with));
+        player.getInventory().setItem(10, new ItemStack(with));
+        cast(level, player, InteractionHand.MAIN_HAND);
+        return level.getBlockState(TOP.above());
     }
 
     /** Powder snow is the only block that comes in a bucket. */
@@ -786,11 +857,24 @@ public final class SelfTest {
         screenshot("menu");
         check("client shows the wand's blocks in the menu", shown.equals("WandOfVarianceMenu stone_bricks mossy_stone_bricks"
                 + " cracked_stone_bricks cobblestone andesite stone_bricks"), shown);
+        // servertest.py points at the wand for this one
+        screenshot("tooltip");
         server.execute(player::closeContainer);
         Thread.sleep(1000);
         server.execute(() -> System.out.println("[SELFTEST] client cast: " + cast(server.overworld(), player, InteractionHand.MAIN_HAND)));
         Thread.sleep(3000);
         screenshot("wall-after");
+
+        server.execute(() -> {
+            player.setGameMode(GameType.SURVIVAL);
+            player.getInventory().clearContent();
+            player.setItemInHand(InteractionHand.MAIN_HAND, wand(Items.STONE_BRICKS, Items.ANDESITE));
+            player.getInventory().setItem(9, new ItemStack(Items.ANDESITE));
+            cast(server.overworld(), player, InteractionHand.MAIN_HAND);
+        });
+        Thread.sleep(1000);
+        shown = ClientSide.message();
+        check("client says which block ran out", shown.equals("Not enough Andesite left"), shown);
         System.out.println("[SELFTEST] CLIENT DONE");
     }
 
@@ -909,6 +993,37 @@ public final class SelfTest {
                 }
                 return shown.toString();
             }).join();
+        }
+
+        /** The text above the hotbar. Minecraft keeps it in a private field, and in another class on newer versions. */
+        static String message() {
+            Minecraft minecraft = Minecraft.getInstance();
+            return minecraft.submit(() -> {
+                try {
+                    List<String> texts = new ArrayList<>();
+                    findTexts(minecraft.gui, 2, texts);
+                    return texts.stream().filter(text -> text.contains("Andesite") && !text.equals("Andesite")).findFirst().orElse("nothing in " + texts);
+                } catch (IllegalAccessException e) {
+                    return e.toString();
+                }
+            }).join();
+        }
+
+        private static void findTexts(Object in, int depth, List<String> texts) throws IllegalAccessException {
+            // Forge has its own class on top of Minecraft's
+            for (Class<?> type = in.getClass(); type != Object.class; type = type.getSuperclass()) {
+                if (!type.getName().startsWith("net.minecraft.")) continue;
+                for (Field field : type.getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
+                    field.setAccessible(true);
+                    Object value = field.get(in);
+                    if (value instanceof Component text) {
+                        texts.add(text.getString());
+                    } else if (value != null && depth > 0 && value.getClass().getName().startsWith("net.minecraft.client.gui.")) {
+                        findTexts(value, depth - 1, texts);
+                    }
+                }
+            }
         }
     }
 

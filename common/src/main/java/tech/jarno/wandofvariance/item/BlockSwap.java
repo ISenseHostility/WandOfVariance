@@ -116,6 +116,14 @@ final class BlockSwap {
         return state;
     }
 
+    /**
+     * Whether redstone power can turn the block on. Lamps, trapdoors, fence gates and repeaters only look for power when a
+     * player places them or something next to them changes, so the wand has to tell them to.
+     */
+    static boolean reactsToPower(BlockState state) {
+        return state.hasProperty(BlockStateProperties.LIT) || state.hasProperty(BlockStateProperties.POWERED);
+    }
+
     private static <T extends Comparable<T>> BlockState reset(BlockState state, Property<T> property) {
         return state.hasProperty(property) ? state.setValue(property, state.getBlock().defaultBlockState().getValue(property)) : state;
     }

@@ -1,5 +1,6 @@
 package tech.jarno.wandofvariance.item;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -14,7 +15,8 @@ import java.util.function.Consumer;
 public class WandOfVarianceItem extends WandItem {
 
     public WandOfVarianceItem(Properties properties) {
-        super(properties);
+        // Minecraft has its own list of the blocks, like for shulker boxes, but that one doesn't say what they're for
+        super(properties.component(DataComponents.TOOLTIP_DISPLAY, TooltipDisplay.DEFAULT.withHidden(DataComponents.CONTAINER, true)));
     }
 
     @Override
@@ -24,6 +26,6 @@ public class WandOfVarianceItem extends WandItem {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> lines, TooltipFlag flag) {
-        lines.accept(tooltip());
+        tooltip(stack).forEach(lines);
     }
 }

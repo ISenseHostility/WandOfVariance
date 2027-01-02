@@ -18,6 +18,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import tech.jarno.wandofvariance.WandOfVariance;
 import tech.jarno.wandofvariance.compat.PlayerCompat;
+import tech.jarno.wandofvariance.compat.RedstoneCompat;
 import tech.jarno.wandofvariance.menu.WandMenu;
 
 import java.util.ArrayList;
@@ -46,13 +47,7 @@ public final class BlockMixer {
             return InteractionResult.FAIL;
         }
 
-        // The same block can be in the mix more than once, which makes it that much more likely to be picked
-        List<BlockItem> mix = new ArrayList<>();
-        for (int slot = WandMenu.FIRST_MIX_SLOT; slot <= WandMenu.LAST_MIX_SLOT; slot++) {
-            if (contents.getItem(slot).getItem() instanceof BlockItem blockItem) {
-                mix.add(blockItem);
-            }
-        }
+        List<BlockItem> mix = mix(contents);
         if (mix.isEmpty()) {
             notify(player, "no_setter_block");
             return InteractionResult.FAIL;
@@ -110,7 +105,7 @@ public final class BlockMixer {
                         if (fillsBucket) {
                             PlayerCompat.giveOrDrop(player, new ItemStack(Items.BUCKET));
                         }
-                        notify(player, "no_replacer_blocks_left");
+                        notify(player, "no_replacer_blocks_left", new ItemStack(replacement).getHoverName());
                         return InteractionResult.FAIL;
                     }
                 }
@@ -124,6 +119,9 @@ public final class BlockMixer {
             }
             if (allowed) {
                 anyFits = true;
+                if (BlockSwap.reactsToPower(fitting)) {
+                    RedstoneCompat.checkPower(level, pos);
+                }
             } else if (pos.equals(center)) {
                 notify(player, "cannot_build");
                 return InteractionResult.FAIL;
@@ -140,6 +138,17 @@ public final class BlockMixer {
             return InteractionResult.FAIL;
         }
         return InteractionResult.SUCCESS;
+    }
+
+    /** The blocks to mix in. The same one can be in there more than once, which makes it that much more likely to be picked. */
+    static List<BlockItem> mix(Container contents) {
+        List<BlockItem> mix = new ArrayList<>();
+        for (int slot = WandMenu.FIRST_MIX_SLOT; slot <= WandMenu.LAST_MIX_SLOT; slot++) {
+            if (contents.getItem(slot).getItem() instanceof BlockItem blockItem) {
+                mix.add(blockItem);
+            }
+        }
+        return mix;
     }
 
     /**
@@ -185,7 +194,7 @@ public final class BlockMixer {
         return slot;
     }
 
-    private static void notify(Player player, String message) {
-        PlayerCompat.showAboveHotbar(player, Component.translatable("notification.wandofvariance." + message).withStyle(ChatFormatting.RED));
+    private static void notify(Player player, String message, Object... names) {
+        PlayerCompat.showAboveHotbar(player, Component.translatable("notification.wandofvariance." + message, names).withStyle(ChatFormatting.RED));
     }
 }

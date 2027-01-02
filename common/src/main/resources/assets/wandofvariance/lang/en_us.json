@@ -3,6 +3,10 @@
 
   "tooltip.wandofvariance.press": "Press",
   "tooltip.wandofvariance.access_menu": "to access the menu",
+  "tooltip.wandofvariance.replaces": "Replaces %s",
+  "tooltip.wandofvariance.mix": "Mix:",
+  "tooltip.wandofvariance.mix_block": " %s",
+  "tooltip.wandofvariance.mix_blocks": " %s x%s",
 
   "notification.wandofvariance.no_replacer_block": "No replacer block set",
   "notification.wandofvariance.no_setter_block": "No setter blocks set",
@@ -11,7 +15,6 @@
   "notification.wandofvariance.no_fitting_block": "The mix doesn't fit here",
   "notification.wandofvariance.cannot_build": "You can't build here",
   "notification.wandofvariance.partly_protected": "Some blocks here are protected",
-  "notification.wandofvariance.not_enough_replacer_blocks": "Not enough replacer blocks left",
-  "notification.wandofvariance.no_replacer_blocks_left": "No replacer blocks left",
+  "notification.wandofvariance.no_replacer_blocks_left": "Not enough %s left",
   "notification.wandofvariance.no_buckets_left": "No empty buckets left"
 }

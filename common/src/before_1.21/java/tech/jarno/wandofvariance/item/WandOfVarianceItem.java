@@ -24,6 +24,6 @@ public class WandOfVarianceItem extends WandItem {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> lines, TooltipFlag flag) {
-        lines.add(tooltip());
+        lines.addAll(tooltip(stack));
     }
 }
